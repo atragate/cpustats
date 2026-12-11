@@ -56,6 +56,15 @@ internal sealed class WindowsTray : IDisposable
         catch (EntryPointNotFoundException) { }
     }
 
+    /// <summary>Changes the tooltip shown when the pointer rests on the notification icon.</summary>
+    public void SetTip(string tip)
+    {
+        var next = tip.Length > 127 ? tip[..127] : tip;
+        if (_data.Tip == next) return;
+        _data.Tip = next;
+        ShellNotifyIcon(1, ref _data); // NIM_MODIFY
+    }
+
     private bool RegisterIcon()
     {
         if (!ShellNotifyIcon(AddIcon, ref _data)) return false;

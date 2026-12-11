@@ -24,6 +24,14 @@ install -Dm644 "$source_dir/../../LICENSE" "$root/usr/share/doc/cpustats/copyrig
 install -Dm644 "$source_dir/../../CPUSTATS/Assets/Brand/cpustats-dark.svg" \
     "$root/usr/share/icons/hicolor/scalable/apps/cpustats.svg"
 
+# Optional Rigbeat phone panel APK. CPUSTATS installs it on phones that connect over adb.
+if [ -n "${RIGBEAT_APK:-}" ]; then
+    install -Dm644 "$RIGBEAT_APK" "$root/usr/share/cpustats/phone/rigbeat-panel.apk"
+    if [ -f "$RIGBEAT_APK.version" ]; then
+        install -Dm644 "$RIGBEAT_APK.version" "$root/usr/share/cpustats/phone/rigbeat-panel.apk.version"
+    fi
+fi
+
 cat > "$root/DEBIAN/control" <<EOF
 Package: cpustats
 Version: $version
@@ -32,7 +40,7 @@ Maintainer: atragate <git-repo@atragate.com>
 Section: utils
 Priority: optional
 Depends: libc6, libgcc-s1, libstdc++6, zlib1g, libssl3t64 | libssl3, libicu78 | libicu77 | libicu76 | libicu74 | libicu72 | libicu70, libfontconfig1, libx11-6, libice6, libsm6, libxrandr2, libxi6, libxcursor1, libxinerama1, udev
-Recommends: pciutils
+Recommends: pciutils, adb
 Homepage: https://github.com/atragate/cpustats
 Description: CPU and GPU monitor for the darkFlash L280 case display
  Desktop application for CPU and GPU temperature and usage monitoring,

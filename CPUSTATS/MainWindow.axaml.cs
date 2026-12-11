@@ -61,6 +61,7 @@ public sealed partial class MainWindow : Window
         UpdateRotationAvailability();
         _settingsReady = true;
 
+        StartPhones();
         _timer.Tick += Timer_Tick;
         _timer.Start();
         Closed += (_, _) =>
@@ -190,6 +191,7 @@ public sealed partial class MainWindow : Window
             {
                 _current = await Task.Run(_telemetry.Read);
                 _lastSample = _elapsed.Elapsed;
+                _phones?.Publish(_current);
             }
 
             if (_closed) return;

@@ -135,6 +135,92 @@
               </Grid>
             </StackPanel>
           </Border>
+          <Border Background="{DynamicResource GaugePanel}" BorderBrush="{DynamicResource GaugeLine}"
+                  BorderThickness="1" CornerRadius="13">
+            <StackPanel>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,15">
+                <StackPanel Spacing="4" VerticalAlignment="Center">
+                  <TextBlock Text="Phone panels" Classes="section"/>
+                  <TextBlock x:Name="PhoneStatus" Text="Starting…" Classes="muted" TextWrapping="Wrap"/>
+                </StackPanel>
+                <Button x:Name="PhonesShowButton" Grid.Column="1" Classes="gauge" Content="Show on phones"
+                        VerticalAlignment="Center" Click="PhonesShowButton_Click"
+                        ToolTip.Tip="Bring the panel to the front on every connected phone"/>
+              </Grid>
+              <StackPanel x:Name="PhoneList"/>
+              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+              <Grid Margin="18,13" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="Let phones send media and shortcut keys" FontWeight="SemiBold"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Play, pause, volume, screenshot, Game Bar and your program shortcuts, from the control screen (tap the PC name on the phone)."/>
+                </StackPanel>
+                <ToggleSwitch x:Name="MediaSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent="" AutomationProperties.Name="Let phones send media and shortcut keys"/>
+              </Grid>
+              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+              <Grid Margin="18,13" ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="Let phones lock, sleep, restart or shut down this PC" FontWeight="SemiBold"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Off by default. Restart and shut down need a press and hold and count down 10 seconds so they can be cancelled."/>
+                </StackPanel>
+                <ToggleSwitch x:Name="PowerSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent="" AutomationProperties.Name="Let phones lock, sleep, restart or shut down this PC"/>
+              </Grid>
+              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+              <Grid Margin="18,13" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
+                <StackPanel Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Text="Pause when the PC is idle" FontWeight="SemiBold"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="Turns the phone screens off after no keyboard or mouse use, and wakes them when you are back. Not while a game is running."/>
+                </StackPanel>
+                <ComboBox x:Name="IdleMinutesBox" Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
+                          AutomationProperties.Name="Minutes of inactivity before the phones pause"/>
+                <ToggleSwitch x:Name="IdlePauseSwitch" Grid.Column="2" VerticalAlignment="Center" OnContent="" OffContent=""
+                              AutomationProperties.Name="Pause phones when the PC is idle"/>
+              </Grid>
+              <StackPanel x:Name="PhoneControls" IsVisible="False">
+                <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+                <StackPanel Margin="18,15" Spacing="12">
+                  <StackPanel Spacing="3">
+                    <TextBlock Text="Panel controls" Classes="section"/>
+                    <TextBlock Classes="muted" TextWrapping="Wrap"
+                               Text="These apply while a phone shows the panel. Changes reach the phones at once."/>
+                  </StackPanel>
+                  <Grid ColumnDefinitions="*,2*,Auto" ColumnSpacing="14">
+                    <TextBlock Text="Brightness, all phones" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                      <Slider x:Name="AllBrightness" Minimum="5" Maximum="100" Value="100" VerticalAlignment="Center"
+                              AutomationProperties.Name="Brightness for all phones"/>
+                      <TextBlock x:Name="AllBrightnessText" Grid.Column="1" Text="Auto" Classes="muted"
+                                 VerticalAlignment="Center" MinWidth="40" TextAlignment="Right"/>
+                    </Grid>
+                    <Button x:Name="AllBrightnessAuto" Grid.Column="2" Classes="gauge" Content="Auto" Click="AllBrightnessAuto_Click"
+                            ToolTip.Tip="Use each phone's own brightness setting"/>
+                  </Grid>
+                  <StackPanel Spacing="6">
+                    <TextBlock Text="Show on the panel" FontWeight="SemiBold"/>
+                    <WrapPanel x:Name="FeatureList" ItemSpacing="22" LineSpacing="4"/>
+                  </StackPanel>
+                </StackPanel>
+              </StackPanel>
+              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+              <StackPanel Margin="18,15" Spacing="10">
+                <StackPanel Spacing="3">
+                  <TextBlock Text="Add a phone over Wi-Fi" FontWeight="SemiBold"/>
+                  <TextBlock Classes="muted" TextWrapping="Wrap"
+                             Text="On the phone, open Developer options → Wireless debugging. Enter its IP address and port. To pair a new phone, choose Pair device with pairing code and also enter the pairing address and code."/>
+                </StackPanel>
+                <Grid ColumnDefinitions="2*,2*,*" ColumnSpacing="10">
+                  <TextBox x:Name="WifiAddress" Watermark="IP address:port" AutomationProperties.Name="Wireless debugging address"/>
+                  <TextBox x:Name="WifiPairAddress" Grid.Column="1" Watermark="Pairing address (optional)" AutomationProperties.Name="Pairing address"/>
+                  <TextBox x:Name="WifiCode" Grid.Column="2" Watermark="Code" AutomationProperties.Name="Pairing code"/>
+                </Grid>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <TextBlock x:Name="WifiResult" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                  <Button x:Name="WifiAddButton" Grid.Column="1" Classes="gauge" Content="Connect" Click="WifiAddButton_Click"/>
+                </Grid>
+                <StackPanel x:Name="WifiSaved" Spacing="6"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
           <TextBlock x:Name="SettingsNotice" IsVisible="False" TextWrapping="Wrap"
                      FontSize="13" Foreground="{DynamicResource GaugeNotice}"/>
         </StackPanel>

@@ -1,7 +1,10 @@
 param(
     [Parameter(Mandatory)][ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [Parameter(Mandatory)][string]$Wix,
-    [Parameter(Mandatory)][string]$Output
+    [Parameter(Mandatory)][string]$Output,
+    # The phone panel app (rigbeat-panel.apk with its .version file beside it) and Android platform-tools (adb).
+    [Parameter(Mandatory)][string]$PanelDir,
+    [Parameter(Mandatory)][string]$PlatformTools
 )
 
 $ErrorActionPreference = 'Stop'
@@ -11,6 +14,16 @@ $outputDir = [IO.Path]::GetFullPath($Output)
 $assets = Join-Path $outputDir 'setup-assets'
 $publish = Join-Path $outputDir 'publish'
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
+
+$phoneAssets = Join-Path $assets 'phone'
+$toolAssets = Join-Path $assets 'platform-tools'
+New-Item -ItemType Directory -Path $phoneAssets, $toolAssets -Force | Out-Null
+foreach ($name in 'rigbeat-panel.apk', 'rigbeat-panel.apk.version') {
+    Copy-Item -LiteralPath (Join-Path $PanelDir $name) -Destination $phoneAssets -Force
+}
+foreach ($name in 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll') {
+    Copy-Item -LiteralPath (Join-Path $PlatformTools $name) -Destination $toolAssets -Force
+}
 
 $brand = Join-Path $source 'CPUSTATS/Assets/Brand'
 $driver = Join-Path $assets 'PawnIO_setup.exe'

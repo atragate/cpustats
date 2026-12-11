@@ -1,0 +1,478 @@
+using System.Text.Json;
+using System.Text.Json.Nodes;
+
+namespace CPUSTATS.Services.Phones;
+
+/// <summary>Which sections the panel shows. Everything is on unless the user switches it off.</summary>
+internal sealed class PanelFeatures
+{
+    public const string Cpu = "cpu", Gpu = "gpu", Memory = "memory", Disk = "disk", Network = "network", Uptime = "uptime", Log = "log", Apps = "apps";
+
+    public static readonly IReadOnlyList<(string Key, string Label)> Sections =
+    [
+        (Cpu, "CPU"), (Gpu, "GPU"), (Memory, "Memory"), (Disk, "Disk"), (Network, "Network"), (Uptime, "Uptime"), (Apps, "Top apps"), (Log, "Event log"),
+    ];
+
+    public static readonly PanelFeatures All = new([]);
+
+    private readonly HashSet<string> _off;
+
+    public PanelFeatures(IEnumerable<string> disabled) => _off = new(disabled, StringComparer.Ordinal);
+
+    public bool Enabled(string key) => !_off.Contains(key);
+    public IReadOnlyCollection<string> Disabled => _off;
+
+    public PanelFeatures With(string key, bool enabled)
+    {
+        var next = new HashSet<string>(_off, StringComparer.Ordinal);
+        if (enabled) next.Remove(key);
+        else if (Sections.Any(section => section.Key == key)) next.Add(key);
+        return new PanelFeatures(next);
+    }
+}
+
+/// <summary>What the control screen offers, besides brightness: set from the user's policy.</summary>
+internal sealed record PanelOptions(bool Power = false, bool Media = false, IReadOnlyList<string>? ShortcutLabels = null)
+{
+    public IReadOnlyList<string> Shortcuts => ShortcutLabels ?? [];
+}
+
+/// <summary>One line in the panel's event log.</summary>
+internal sealed record LogEntry(DateTimeOffset At, string Level, string Source, string Message);
+
+/// <summary>
+/// Builds the JSON lines sent to phone panels (see docs/PROTOCOL.md in Rigbeat). The phone only
+/// draws what the layout describes and fills it from values by id, so every sensor is described
+/// here and nothing is hard-coded on the phone.
+/// </summary>
+internal static class PanelFeed
+{
+    public const int ProtocolVersion = 1;
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
+    private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+
+    private const string Green = "#5CF06C", Cyan = "#4DD6FF", Violet = "#C79BFF", Amber = "#FFB547";
+
+    /// <summary>Every numeric id in <c>values</c>. Missing readings are sent as null so the phone shows a dash.</summary>
+    public static readonly string[] NumericIds =
+    [
+        "cpu.load", "cpu.temp", "cpu.clock", "cpu.power", "cpu.threads",
+        "gpu.load", "gpu.temp", "gpu.clock", "gpu.power", "gpu.vram.used", "gpu.vram.total",
+        "ram.load", "ram.used", "ram.total", "ram.free",
+        "disk.read", "disk.write",
+        "net.rx", "net.tx", "net.rx.total", "net.tx.total",
+        "sys.uptime", "sys.boot", "sys.procs", "cpu.cores",
+        "fps", "frametime", "fps.low", "fps.avg", "net.ping",
+    ];
+
+    /// <summary>Readings whose ids depend on the machine: one per core and per drive.</summary>
+    private static readonly string[] DynamicPrefixes = ["cpu.core.", "cpu.coreclock.", "drive."];
+
+    public static string Hello(string host, string app) =>
+        Line(new JsonObject { ["type"] = "hello", ["protocol"] = ProtocolVersion, ["host"] = host, ["app"] = app });
+
+    /// <summary>The full panel layout. Sections the user switched off in <paramref name="features"/> are left out.</summary>
+    /// <summary>The busiest applications, busiest first. <paramref name="icons"/> are base64 PNGs by app name; missing ones draw as a letter.</summary>
+    public static string Apps(IEnumerable<(string Name, double Cpu, string? Icon)> apps) => Line(new JsonObject
+    {
+        ["type"] = "apps",
+        ["items"] = new JsonArray(apps.Select(app =>
+        {
+            var item = new JsonObject { ["name"] = app.Name, ["cpu"] = Math.Round(app.Cpu, 1) };
+            if (app.Icon is not null) item["icon"] = app.Icon;
+            return (JsonNode)item;
+        }).ToArray()),
+    });
+
+    /// <summary>The game now running with its icon (base64 PNG); no name means no game.</summary>
+    public static string Game(string? name, string? icon)
+    {
+        var message = new JsonObject { ["type"] = "game" };
+        if (name is not null) message["name"] = name;
+        if (icon is not null) message["icon"] = icon;
+        return Line(message);
+    }
+
+    /// <summary>
+    /// The ids a screen needs, so the host only samples and sends those. <paramref name="view"/> is <c>home</c> or
+    /// <c>detail:KEY</c>. Besides value ids the set can hold <c>@log</c> and <c>@apps</c> for those message streams.
+    /// </summary>
+    public static HashSet<string> NeededIds(JsonObject layout, string view)
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        // The control screen only shows these live facts; everything else can wait until the panel is back on a data screen.
+        if (view == "detail:@control") return ["net.ping", "sys.uptime", "cpu.load", "ram.load", "gpu.load"];
+        void Add(JsonNode? node) { if (node is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0) ids.Add(text); }
+        void AddStat(JsonNode? node)
+        {
+            if (node is not JsonObject stat) return;
+            Add(stat["id"]);
+            Add(stat["of"]);
+        }
+        void AddStats(JsonNode? node) { if (node is JsonArray array) foreach (var item in array) AddStat(item); }
+        void AddTile(JsonObject tile, bool detail)
+        {
+            Add(tile["id"]);
+            Add(tile["caption"]);
+            AddStat(tile["detail"]);
+            AddStats(tile["stats"]);
+            AddStats(tile["rows"]);
+            if (!detail) return;
+            AddStats(tile["more"]);
+            if (tile["parts"] is not JsonArray parts) return;
+            foreach (var part in parts.OfType<JsonObject>())
+            {
+                AddStats(part["items"]);
+                switch (part["type"]?.GetValue<string>())
+                {
+                    case "apps": ids.Add("@apps"); break;
+                    case "bars":
+                        var count = part["count"]?.GetValue<int>() ?? 0;
+                        for (var index = 0; index < count; index++)
+                        {
+                            if (part["prefix"]?.GetValue<string>() is { Length: > 0 } prefix) ids.Add(prefix + index);
+                            if (part["clockPrefix"]?.GetValue<string>() is { Length: > 0 } clock) ids.Add(clock + index);
+                        }
+                        break;
+                }
+            }
+        }
+
+        var tiles = (layout["rows"] as JsonArray ?? []).OfType<JsonObject>()
+            .SelectMany(row => (row["tiles"] as JsonArray ?? []).OfType<JsonObject>()).ToList();
+        static string KeyOf(JsonObject tile) => tile["id"]?.GetValue<string>() is { Length: > 0 } id ? id : tile["label"]?.GetValue<string>() ?? "";
+        if (view.StartsWith("detail:", StringComparison.Ordinal) && tiles.FirstOrDefault(tile => KeyOf(tile) == view[7..]) is { } open)
+        {
+            AddTile(open, true);
+            return ids;
+        }
+
+        foreach (var tile in tiles) AddTile(tile, false);
+        if (layout["log"] is not null) ids.Add("@log");
+        if (layout["apps"]?.GetValue<int>() > 0) ids.Add("@apps");
+        return ids;
+    }
+
+    public static string Layout(string title, PanelFeatures? features = null, IReadOnlyList<string>? drives = null, bool gaming = false, PanelOptions? options = null)
+    {
+        options ??= new PanelOptions();
+        features ??= PanelFeatures.All;
+        drives ??= [];
+        var cores = Math.Clamp(Environment.ProcessorCount, 1, 64);
+        var top = new List<JsonObject>();
+        if (features.Enabled(PanelFeatures.Cpu))
+            top.Add(Card("cpu.load", "CPU", "cpu", "cpu.name", Green,
+                [Stat("TEMP", "cpu.temp", "°C", "temp", warn: 80, critical: 90),
+                 Stat("CLOCK", "cpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2),
+                 Stat("POWER", "cpu.power", "W", "bolt")],
+                [Stat("THREADS", "cpu.threads", "", "cpu"),
+                 Stat("PROCESSES", "sys.procs", "", "pulse")],
+                [Bars("CORES", "cpu.core.", cores, "cpu.coreclock."), Apps("TOP PROCESSES"),
+                 Info("PROCESSOR", Text("MODEL", "cpu.name"), Text("CORES", "cpu.cores.text"), Text("SYSTEM", "os.name"))]));
+        if (features.Enabled(PanelFeatures.Gpu))
+            top.Add(Card("gpu.load", "GPU", "gpu", "gpu.name", Cyan,
+                [Stat("TEMP", "gpu.temp", "°C", "temp", warn: 80, critical: 90),
+                 Stat("POWER", "gpu.power", "W", "bolt", decimals: 1),
+                 Stat("VRAM", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1)],
+                [Stat("CLOCK", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2),
+                 Stat("VRAM TOTAL", "gpu.vram.total", "GB", "ram", decimals: 1)],
+                [Info("ADAPTER", Text("MODEL", "gpu.name"), Text("DRIVER", "gpu.driver")),
+                 Meters("MEMORY", Stat("VRAM", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1))]));
+
+        var middle = new List<JsonObject>();
+        if (features.Enabled(PanelFeatures.Memory))
+            middle.Add(new JsonObject
+            {
+                ["kind"] = "meter", ["id"] = "ram.load", ["label"] = "RAM", ["icon"] = "ram", ["unit"] = "%", ["accent"] = Green,
+                ["span"] = 1.0, ["warn"] = 85, ["critical"] = 95,
+                ["detail"] = Stat("", "ram.used", "GB", null, of: "ram.total", decimals: 1),
+                ["more"] = new JsonArray(
+                    Stat("USED", "ram.used", "GB", "ram", decimals: 1),
+                    Stat("FREE", "ram.free", "GB", "ram", decimals: 1),
+                    Stat("TOTAL", "ram.total", "GB", "ram", decimals: 1)),
+                ["parts"] = new JsonArray(
+                    Meters("MEMORY",
+                        Stat("USED", "ram.used", "GB", "ram", of: "ram.total", decimals: 1),
+                        Stat("FREE", "ram.free", "GB", "ram", of: "ram.total", decimals: 1)),
+                    Info("SYSTEM", Text("OS", "os.name"), Text("USER", "host.user"))),
+            });
+        if (features.Enabled(PanelFeatures.Disk))
+            middle.Add(Io("DISK", "disk", Violet, 1.45,
+                [Stat("READ", "disk.read", "", "down", format: "bytes-rate"),
+                 Stat("WRITE", "disk.write", "", "up", format: "bytes-rate")],
+                [], drives.Count == 0 ? [] : [Meters("DRIVES", drives.Select((name, index) =>
+                    Stat(name, $"drive.{index}.used", "GB", "disk", of: $"drive.{index}.total", decimals: 0)).ToArray())]));
+        if (features.Enabled(PanelFeatures.Network))
+            middle.Add(Io("NETWORK", "net", Cyan, 1.45,
+                [Stat("RX", "net.rx", "", "down", format: "bits-rate"),
+                 Stat("TX", "net.tx", "", "up", format: "bits-rate")],
+                [Stat("DOWNLOADED", "net.rx.total", "", "down", format: "bytes"),
+                 Stat("UPLOADED", "net.tx.total", "", "up", format: "bytes")],
+                [Info("ADAPTER", Text("NAME", "net.name"), Text("TYPE", "net.type"), Text("ADDRESS", "net.ip"), Text("LINK SPEED", "net.speed"))]));
+        if (features.Enabled(PanelFeatures.Uptime))
+            middle.Add(new JsonObject
+            {
+                ["kind"] = "text", ["id"] = "sys.uptime", ["label"] = "UPTIME", ["icon"] = "clock", ["format"] = "duration",
+                ["accent"] = Green, ["span"] = 0.95,
+                ["more"] = new JsonArray(Stat("BOOTED", "sys.boot", "", "clock", format: "datetime")),
+                ["parts"] = new JsonArray(Info("SYSTEM", Text("OS", "os.name"), Text("USER", "host.user"), Text("PROCESSOR", "cpu.name"))),
+            });
+
+        var rows = new JsonArray();
+        if (gaming)
+            rows.Add(Row(1.7,
+                new JsonObject
+                {
+                    ["kind"] = "card", ["id"] = "fps", ["label"] = "FPS", ["icon"] = "gpu", ["caption"] = "game.name", ["unit"] = "",
+                    ["subLabel"] = "FRAMES / SEC", ["accent"] = Amber, ["chart"] = true, ["max"] = 165, ["span"] = 1.8,
+                    ["stats"] = new JsonArray(
+                        Stat("FRAME TIME", "frametime", "ms", "pulse", decimals: 1),
+                        Stat("1% LOW", "fps.low", "fps", "down"),
+                        Stat("AVERAGE", "fps.avg", "fps", "clock")),
+                    ["parts"] = new JsonArray(Info("GAME", Text("NAME", "game.name"), Text("GPU", "gpu.name"))),
+                },
+                Io("FRAME PACING", "pulse", Amber, 1.2,
+                    [Stat("FRAME", "frametime", "ms", "pulse", decimals: 1), Stat("1% LOW", "fps.low", "fps", "down")], [],
+                    [Info("GAME", Text("NAME", "game.name"), Text("GPU", "gpu.name"))])));
+        if (top.Count > 0) rows.Add(Row(2.5, top.ToArray()));
+        if (middle.Count > 0) rows.Add(Row(1.2, middle.ToArray()));
+        var layout = new JsonObject
+        {
+            ["type"] = "layout",
+            ["controls"] = true,
+            ["power"] = options.Power,
+            ["media"] = options.Media,
+            ["shortcuts"] = new JsonArray(options.Shortcuts.Select((label, index) => (JsonNode)new JsonObject { ["id"] = $"shortcut.{index}", ["label"] = label }).ToArray()),
+            ["sections"] = new JsonArray(PanelFeatures.Sections.Select(section => (JsonNode)new JsonObject
+            {
+                ["key"] = section.Key, ["label"] = section.Label, ["on"] = features.Enabled(section.Key),
+            }).ToArray()),
+            ["title"] = title,
+            ["orientation"] = "landscape",
+            ["header"] = new JsonObject { ["icon"] = "terminal", ["clock"] = true, ["status"] = true },
+            ["theme"] = new JsonObject
+            {
+                ["background"] = "#05070A", ["surface"] = "#0B0F14", ["border"] = "#242B34", ["text"] = "#F2F5F8",
+                ["muted"] = "#8A96A3", ["accent"] = Green, ["accent2"] = Cyan, ["warn"] = Amber, ["critical"] = "#FF5C5C",
+            },
+            ["rows"] = rows,
+        };
+        // While a game is on, the whole bottom strip (log and app icons) gives its space to the FPS section.
+        if (!gaming && features.Enabled(PanelFeatures.Log)) layout["log"] = new JsonObject { ["lines"] = 4 };
+        if (!gaming && features.Enabled(PanelFeatures.Apps)) layout["apps"] = 3;
+        return Line(layout);
+    }
+
+    public static string Values(TelemetrySnapshot snapshot, DateTimeOffset now, IReadOnlyDictionary<string, double>? system = null, IReadOnlyDictionary<string, string>? text = null, IReadOnlySet<string>? only = null)
+    {
+        var fresh = now - snapshot.SampledAt <= StaleAfter;
+        double? Reading(string id) => id switch
+        {
+            "cpu.load" => fresh ? snapshot.CpuUsage : null,
+            "cpu.temp" => fresh ? snapshot.CpuTemperature : null,
+            "gpu.load" => fresh ? snapshot.GpuUsage : null,
+            "gpu.temp" => fresh ? snapshot.GpuTemperature : null,
+            "ram.load" => fresh ? snapshot.RamUsage : null,
+            _ when system is not null && system.TryGetValue(id, out var local) => local,
+            _ => fresh && snapshot.Metrics is { } metrics && metrics.TryGetValue(id, out var value) ? value : null,
+        };
+
+        var numbers = new JsonObject();
+        var dynamicIds = (system?.Keys ?? []).Concat(snapshot.Metrics?.Keys ?? [])
+            .Where(key => DynamicPrefixes.Any(prefix => key.StartsWith(prefix, StringComparison.Ordinal))).Distinct();
+        foreach (var id in NumericIds.Concat(dynamicIds))
+            if (only is null || only.Contains(id))
+                numbers[id] = Reading(id) is { } reading && double.IsFinite(reading) ? JsonValue.Create(Math.Round(reading, 3)) : null;
+        var strings = new JsonObject();
+        if (only is null || only.Contains("cpu.name")) strings["cpu.name"] = snapshot.CpuName;
+        if (only is null || only.Contains("gpu.name")) strings["gpu.name"] = snapshot.GpuName;
+        if (text is not null)
+            foreach (var (key, value) in text)
+                if (only is null || only.Contains(key)) strings[key] = value;
+        return Line(new JsonObject
+        {
+            ["type"] = "values",
+            ["t"] = snapshot.SampledAt.ToUnixTimeMilliseconds(),
+            ["v"] = numbers,
+            ["s"] = strings,
+        });
+    }
+
+    public static string Log(LogEntry entry) => Line(new JsonObject
+    {
+        ["type"] = "log",
+        ["t"] = entry.At.ToUnixTimeMilliseconds(),
+        ["level"] = entry.Level,
+        ["src"] = entry.Source,
+        ["msg"] = entry.Message,
+    });
+
+    public static string Command(string name, double? value = null, string? action = null)
+    {
+        var command = new JsonObject { ["type"] = "command", ["name"] = name };
+        if (value is not null) command["value"] = value;
+        if (action is not null) command["action"] = action;
+        return Line(command);
+    }
+
+    /// <summary>A short message the control screen shows for a few seconds, such as "Opened Task Manager".</summary>
+    public static string Notice(string text) => Line(new JsonObject { ["type"] = "command", ["name"] = "notice", ["text"] = text });
+
+    private static JsonObject Row(double weight, params JsonObject[] tiles) =>
+        new() { ["weight"] = weight, ["tiles"] = new JsonArray(tiles.Select(tile => (JsonNode)tile).ToArray()) };
+
+    private static JsonObject Part(string type, string label) => new() { ["type"] = type, ["label"] = label };
+
+    private static JsonObject Bars(string label, string prefix, int count, string clockPrefix)
+    {
+        var part = Part("bars", label);
+        part["prefix"] = prefix; part["count"] = count; part["clockPrefix"] = clockPrefix; part["unit"] = "%";
+        return part;
+    }
+
+    private static JsonObject Apps(string label) => Part("apps", label);
+
+    private static JsonObject Meters(string label, params JsonObject[] items)
+    {
+        var part = Part("meters", label);
+        part["items"] = new JsonArray(items.Select(item => (JsonNode)item).ToArray());
+        return part;
+    }
+
+    private static JsonObject Info(string label, params JsonObject[] items)
+    {
+        var part = Part("info", label);
+        part["items"] = new JsonArray(items.Select(item => (JsonNode)item).ToArray());
+        return part;
+    }
+
+    /// <summary>A text fact, read from <c>values.s[key]</c>.</summary>
+    private static JsonObject Text(string label, string key) => new() { ["label"] = label, ["id"] = key };
+
+    private static JsonObject Card(string id, string label, string icon, string caption, string accent, JsonObject[] stats, JsonObject[] more, JsonObject[]? parts = null) => new()
+    {
+        ["kind"] = "card", ["id"] = id, ["label"] = label, ["icon"] = icon, ["caption"] = caption, ["unit"] = "%",
+        ["subLabel"] = "UTILIZATION", ["accent"] = accent, ["chart"] = true, ["warn"] = 85, ["critical"] = 95,
+        ["stats"] = new JsonArray(stats.Select(stat => (JsonNode)stat).ToArray()),
+        ["more"] = new JsonArray(more.Select(stat => (JsonNode)stat).ToArray()),
+        ["parts"] = new JsonArray((parts ?? []).Select(part => (JsonNode)part).ToArray()),
+    };
+
+    private static JsonObject Io(string label, string icon, string accent, double span, JsonObject[] rows, JsonObject[] more, JsonObject[]? parts = null) => new()
+    {
+        ["kind"] = "io", ["label"] = label, ["icon"] = icon, ["accent"] = accent, ["span"] = span,
+        ["rows"] = new JsonArray(rows.Select(row => (JsonNode)row).ToArray()),
+        ["more"] = new JsonArray(more.Select(stat => (JsonNode)stat).ToArray()),
+        ["parts"] = new JsonArray((parts ?? []).Select(part => (JsonNode)part).ToArray()),
+    };
+
+    private static JsonObject Stat(string label, string id, string unit, string? icon, string? of = null, double scale = 1,
+        int decimals = 0, string? format = null, double? warn = null, double? critical = null)
+    {
+        var stat = new JsonObject { ["label"] = label, ["id"] = id, ["unit"] = unit };
+        if (icon is not null) stat["icon"] = icon;
+        if (of is not null) stat["of"] = of;
+        if (scale != 1) stat["scale"] = scale;
+        if (decimals != 0) stat["decimals"] = decimals;
+        if (format is not null) stat["format"] = format;
+        if (warn is not null) stat["warn"] = warn;
+        if (critical is not null) stat["critical"] = critical;
+        return stat;
+    }
+
+    private static string Line(JsonNode node) => node.ToJsonString(Options);
+}
+
+/// <summary>
+/// Turns threshold crossings into log lines, with hysteresis so a reading hovering at a limit
+/// doesn't spam the log.
+/// </summary>
+internal sealed class AlertTracker
+{
+    private sealed record Rule(string Key, string Source, string Label, string Unit, double Raise, double Clear, Func<TelemetrySnapshot, double?> Read);
+
+    private static readonly Rule[] Rules =
+    [
+        new("cpu.temp", "cpu", "CPU temperature", "°C", 85, 78, s => s.CpuTemperature),
+        new("gpu.temp", "gpu", "GPU temperature", "°C", 85, 78, s => s.GpuTemperature),
+        new("cpu.load", "cpu", "CPU load", "%", 95, 85, s => s.CpuUsage),
+        new("gpu.load", "gpu", "GPU load", "%", 95, 85, s => s.GpuUsage),
+        new("ram.load", "memory", "Memory use", "%", 92, 85, s => s.RamUsage),
+    ];
+
+    private readonly HashSet<string> _raised = [];
+
+    public IReadOnlyList<LogEntry> Evaluate(TelemetrySnapshot snapshot, DateTimeOffset now)
+    {
+        var entries = new List<LogEntry>();
+        if (now - snapshot.SampledAt > PanelFeed.StaleAfter) return entries;
+        foreach (var rule in Rules)
+        {
+            if (rule.Read(snapshot) is not { } value) continue;
+            if (_raised.Contains(rule.Key))
+            {
+                if (value > rule.Clear) continue;
+                _raised.Remove(rule.Key);
+                entries.Add(new(now, "INFO", rule.Source, $"{rule.Label} back to normal ({value:0}{rule.Unit})"));
+            }
+            else if (value >= rule.Raise)
+            {
+                _raised.Add(rule.Key);
+                entries.Add(new(now, "WARN", rule.Source, $"{rule.Label} {value:0}{rule.Unit} (limit {rule.Raise:0})"));
+            }
+        }
+        return entries;
+    }
+}
+
+/// <summary>What a connected phone said about itself in its hello and status messages.</summary>
+internal sealed record PanelClientInfo
+{
+    public required int Id { get; init; }
+    public string Serial { get; init; } = "";
+    public string Model { get; init; } = "";
+    public string Manufacturer { get; init; } = "";
+    public string Kiosk { get; init; } = "none";
+    public int? Battery { get; init; }
+    public bool Charging { get; init; }
+    public double? BatteryTemperature { get; init; }
+    public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>What the panel is showing: <c>home</c> or <c>detail:KEY</c>. The host only sends what that screen needs.</summary>
+    public string View { get; init; } = "home";
+
+    /// <summary>Applies one phone → host line. Unknown or malformed lines leave the info unchanged.</summary>
+    public PanelClientInfo Apply(string line)
+    {
+        try
+        {
+            if (JsonNode.Parse(line) is not JsonObject message) return this;
+            var type = message["type"]?.GetValue<string>();
+            string? Text(string key) => message[key] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+            int? Int(string key) => message[key] is JsonValue value && value.TryGetValue<int>(out var number) ? number : null;
+            double? Double(string key) => message[key] is JsonValue value && value.TryGetValue<double>(out var number) ? number : null;
+            bool? Bool(string key) => message[key] is JsonValue value && value.TryGetValue<bool>(out var flag) ? flag : null;
+            return type switch
+            {
+                "hello" => this with
+                {
+                    Serial = Text("serial") ?? Serial,
+                    Model = Text("model") ?? Model,
+                    Manufacturer = Text("manufacturer") ?? Manufacturer,
+                    Kiosk = Text("kiosk") ?? Kiosk,
+                },
+                "view" => this with { View = Text("screen") == "detail" && Text("tile") is { Length: > 0 } tile ? "detail:" + tile : "home" },
+                "status" => this with
+                {
+                    Battery = Int("battery") ?? Battery,
+                    Charging = Bool("charging") ?? Charging,
+                    BatteryTemperature = Double("batteryTemp") ?? BatteryTemperature,
+                    Kiosk = Text("kiosk") ?? Kiosk,
+                },
+                _ => this,
+            };
+        }
+        catch (JsonException) { return this; }
+        catch (InvalidOperationException) { return this; }
+    }
+}

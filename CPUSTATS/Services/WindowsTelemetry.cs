@@ -14,6 +14,8 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
     private bool _triedIntelGpuTemperature;
     private bool _opened;
     private long _idle, _kernel, _user;
+    private PresentMonitor? _present;
+    private bool _triedPresent;
 
     public TelemetrySnapshot Read()
     {
@@ -23,6 +25,15 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
         string? cpuName = null, gpuName = null;
         var isArrowLakeGpu = false;
         var fromIntelRegisters = false;
+        var metrics = new Dictionary<string, double>();
+        if (!_triedPresent)
+        {
+            _triedPresent = true;
+            var monitor = new PresentMonitor();
+            if (monitor.Start()) _present = monitor;
+        }
+        if (_present is not null)
+            foreach (var (key, value) in _present.Snapshot()) metrics[key] = value;
         try
         {
             if (!_opened) { _computer.Open(); _opened = true; }
@@ -35,10 +46,23 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
             gpuName = gpu?.Name.Trim();
             var cpu = processors.SelectMany(h => h.Sensors);
             cpuTemp = Pick(cpu, SensorType.Temperature, "CPU Package", "Core Max", "Core Average", "CPU (Tctl/Tdie)");
+            var coreClocks = cpu.Where(s => s.SensorType == SensorType.Clock && s.Name.Contains("Core #", StringComparison.OrdinalIgnoreCase)
+                && !s.Name.Contains("Bus", StringComparison.OrdinalIgnoreCase)).Select(s => s.Value).OfType<float>().Where(float.IsFinite).ToArray();
+            if (coreClocks.Length > 0) metrics["cpu.clock"] = coreClocks.Max();
+            AddMetric(metrics, "cpu.power", PickValue(cpu, SensorType.Power, 2000, "CPU Package", "Package"));
             if (gpu is not null)
             {
                 gpuTemp = Pick(gpu.Sensors, SensorType.Temperature, "GPU Core", "GPU Temperature");
                 gpuUsage = Pick(gpu.Sensors, SensorType.Load, "GPU Core", "D3D 3D", "GPU Total");
+                AddMetric(metrics, "gpu.clock", PickValue(gpu.Sensors, SensorType.Clock, 10000, "GPU Core"));
+                AddMetric(metrics, "gpu.power", PickValue(gpu.Sensors, SensorType.Power, 2000, "GPU Package", "GPU Power", "GPU Core"));
+                var vramUsed = PickValue(gpu.Sensors, SensorType.SmallData, 1_000_000, "GPU Memory Used");
+                var vramTotal = PickValue(gpu.Sensors, SensorType.SmallData, 1_000_000, "GPU Memory Total");
+                if (vramUsed is not null && vramTotal is > 0)
+                {
+                    metrics["gpu.vram.used"] = vramUsed.Value / 1024.0;
+                    metrics["gpu.vram.total"] = vramTotal.Value / 1024.0;
+                }
                 isArrowLakeGpu = gpu.HardwareType == HardwareType.GpuIntel && gpu is GenericGpu intel
                     && intel.DeviceId.Contains("VEN_8086&DEV_7D67&", StringComparison.OrdinalIgnoreCase);
                 if (isArrowLakeGpu && gpuTemp is null)
@@ -78,6 +102,7 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
         {
             CpuName = cpuName,
             GpuName = gpuName,
+            Metrics = metrics.Count == 0 ? null : metrics,
             Source = fromIntelRegisters ? "Hardware sensors + Intel GT (PawnIO)" :
                 fromVendor ? "Hardware sensors + fresh Loving Cool feed" : "Hardware sensors + Windows",
             Warning = warnings.Count == 0 ? null : string.Join(" ", warnings)
@@ -95,6 +120,20 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
             if (preferred?.Value is float value) return (int)Math.Floor(value);
         }
         return type == SensorType.Temperature && available.Length == 1 ? (int?)available[0].Value : null;
+    }
+
+    private static void AddMetric(Dictionary<string, double> metrics, string key, float? value)
+    {
+        if (value is { } number) metrics[key] = number;
+    }
+
+    private static float? PickValue(IEnumerable<ISensor> sensors, SensorType type, float limit, params string[] names)
+    {
+        var available = sensors.Where(s => s.SensorType == type && s.Value is float v && float.IsFinite(v) && v >= 0 && v <= limit).ToArray();
+        foreach (var name in names)
+            if (available.FirstOrDefault(s => s.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Value is float value)
+                return value;
+        return null;
     }
 
     private int? ReadCpuUsage()
@@ -121,6 +160,12 @@ internal sealed class WindowsTelemetry(bool allowVendorFeed = true) : IDisposabl
     }
 
     public void Dispose()
+    {
+        _present?.Dispose();
+        DisposeHardware();
+    }
+
+    private void DisposeHardware()
     {
         _intelGpuTemperature?.Dispose();
         if (_opened) _computer.Close();
