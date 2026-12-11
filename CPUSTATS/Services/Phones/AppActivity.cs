@@ -44,15 +44,16 @@ internal sealed class AppActivity
     }
 
     /// <summary>PNG of the program's icon as base64, or null when it has none. Cached per program.</summary>
-    public string? Icon(AppUsage app, int size = 48)
+    public string? Icon(AppUsage app, int size = 48, nint window = 0)
     {
-        if (app.Path is null) return null;
-        var key = $"{size}|{app.Path}";
+        if (app.Path is null && window == 0) return null;
+        var key = $"{size}|{app.Path}|{window}";
         if (_icons.TryGetValue(key, out var cached)) return cached;
         string? icon = null;
-        try { icon = ExtractIcon(app.Path, size); }
+        try { icon = ExtractIcon(app.Path, window, size); }
         catch (Exception error) when (error is not OutOfMemoryException) { }
-        _icons[key] = icon;
+        // A missing icon is not cached for good: a window may get its icon a moment after it opens.
+        if (icon is not null) _icons[key] = icon;
         return icon;
     }
 
@@ -67,8 +68,9 @@ internal sealed class AppActivity
                 string name;
                 try
                 {
-                    seconds = process.TotalProcessorTime.TotalSeconds;
                     name = process.ProcessName;
+                    if (ProcessInfo.CpuSeconds(process) is not { } used) continue;
+                    seconds = used;
                 }
                 catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { continue; }
                 var id = process.Id;
@@ -95,26 +97,10 @@ internal sealed class AppActivity
     }
 
 #if WINDOWS
-    private static string? PathOf(int pid)
-    {
-        try
-        {
-            using var process = Process.GetProcessById(pid);
-            return process.MainModule?.FileName;
-        }
-        catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException or ArgumentException) { return null; }
-    }
+    private static string? PathOf(int pid) => ProcessInfo.PathOf(pid);
 
-    private static string? ExtractIcon(string path, int size)
-    {
-        using var icon = System.Drawing.Icon.ExtractAssociatedIcon(path);
-        if (icon is null) return null;
-        using var bitmap = new System.Drawing.Bitmap(icon.ToBitmap(), new System.Drawing.Size(size, size));
-        using var stream = new MemoryStream();
-        bitmap.Save(stream, System.Drawing.Imaging.ImageFormat.Png);
-        return Convert.ToBase64String(stream.ToArray());
-    }
+    private static string? ExtractIcon(string? path, nint window, int size) => ProcessInfo.IconPng(path, window, size);
 #else
-    private static string? ExtractIcon(string path, int size) => null;
+    private static string? ExtractIcon(string? path, nint window, int size) => null;
 #endif
 }

@@ -414,6 +414,7 @@ internal sealed class PhonePanelHub : IDisposable
             _gameName = current.Name;
             _gamePid = current.Pid;
             _gamePath = current.Path;
+            _gameWindow = current.Window;
             AddGameReadings(snapshot, readings);
             if (!_gaming && ++_gameSeen >= 3) SetGaming(true);
         }
@@ -426,6 +427,7 @@ internal sealed class PhonePanelHub : IDisposable
 
     private int _gamePid;
     private string? _gamePath;
+    private nint _gameWindow;
 
     private void AddGameReadings(TelemetrySnapshot snapshot, Dictionary<string, double> readings)
     {
@@ -441,7 +443,7 @@ internal sealed class PhonePanelHub : IDisposable
         _gaming = gaming;
         SetLayout(BuildLayout(gaming));
         _server.PublishGame(gaming
-            ? PanelFeed.Game(_gameName, _apps.Icon(new AppUsage(_gameName ?? "", 0, _gamePath), 96))
+            ? PanelFeed.Game(_gameName, _apps.Icon(new AppUsage(_gameName ?? "", 0, _gamePath), 96, _gameWindow))
             : PanelFeed.Game(null, null));
         _server.PublishLog(PanelFeed.Log(new LogEntry(DateTimeOffset.Now, "INFO", "game", gaming ? $"{_gameName} detected, showing FPS" : "Game closed")));
     }

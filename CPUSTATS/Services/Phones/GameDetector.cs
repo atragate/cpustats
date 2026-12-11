@@ -4,7 +4,7 @@ using System.Runtime.InteropServices;
 namespace CPUSTATS.Services.Phones;
 
 /// <summary>A program that looks like a game in front: its process id and a display name.</summary>
-internal readonly record struct GameInfo(int Pid, string Name, string? Path = null);
+internal readonly record struct GameInfo(int Pid, string Name, string? Path = null, nint Window = 0);
 
 /// <summary>
 /// Spots a game by what is in front: a window that covers its whole monitor (fullscreen or borderless) and belongs to a
@@ -38,10 +38,8 @@ internal sealed class GameDetector
             using var process = Process.GetProcessById((int)pid);
             if (NotGames.Contains(process.ProcessName)) return null;
             var title = process.MainWindowTitle;
-            string? path = null;
-            try { path = process.MainModule?.FileName; }
-            catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException) { }
-            return new GameInfo((int)pid, string.IsNullOrWhiteSpace(title) ? process.ProcessName : title.Length > 48 ? title[..48] : title, path);
+            var path = ProcessInfo.PathOf((int)pid);
+            return new GameInfo((int)pid, string.IsNullOrWhiteSpace(title) ? process.ProcessName : title.Length > 48 ? title[..48] : title, path, window);
         }
         catch (Exception error) when (error is InvalidOperationException or ArgumentException or System.ComponentModel.Win32Exception or NotSupportedException)
         {
