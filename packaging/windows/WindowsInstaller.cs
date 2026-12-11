@@ -38,6 +38,9 @@ internal static class WindowsInstaller
                     if (error == null || error.NativeErrorCode != 1060) throw;
                 }
 
+                // A verbose log of every attempt, so a failure can be diagnosed afterwards.
+                try { MsiEnableLog(0x1FFF, Path.Combine(Path.GetTempPath(), "CPUSTATS-Setup.log"), 0); }
+                catch (EntryPointNotFoundException) { }
                 MsiSetInternalUI(2, IntPtr.Zero);
                 MsiSetExternalUI(handler, 0x07001fff, IntPtr.Zero);
                 try
@@ -46,7 +49,7 @@ internal static class WindowsInstaller
                     result = MsiInstallProduct(package, options);
                     return (int)result;
                 }
-                finally { MsiSetExternalUI(null, 0, IntPtr.Zero); }
+                finally { MsiSetExternalUI(null, 0, IntPtr.Zero); GC.KeepAlive(handler); }
             }
             finally
             {
@@ -71,6 +74,7 @@ internal static class WindowsInstaller
 
     [UnmanagedFunctionPointer(CallingConvention.Winapi, CharSet = CharSet.Unicode)]
     internal delegate int InstallerMessage(IntPtr context, uint messageType, [MarshalAs(UnmanagedType.LPWStr)] string message);
+    [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiEnableLog(uint mode, string file, uint attributes);
     [DllImport("msi.dll")] private static extern uint MsiSetInternalUI(uint level, IntPtr owner);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern IntPtr MsiSetExternalUI(InstallerMessage callback, uint filter, IntPtr context);
     [DllImport("msi.dll", CharSet = CharSet.Unicode)] private static extern uint MsiInstallProduct(string package, string properties);

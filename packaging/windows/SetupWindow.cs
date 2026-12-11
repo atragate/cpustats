@@ -242,7 +242,9 @@ internal sealed class SetupWindow : Form
         if (kind == 10)
         {
             UpdateProgress(message);
-            return 1;
+            // Not "handled" (0), not IDOK: the service configuration action of the package treats an
+            // explicit answer to its progress messages as a failure and aborts the install with 1603.
+            return 0;
         }
         if ((kind <= 3 || kind == 8 || kind == 9) && !string.IsNullOrWhiteSpace(message))
         {
