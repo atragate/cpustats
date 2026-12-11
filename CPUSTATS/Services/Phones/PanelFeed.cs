@@ -58,6 +58,8 @@ internal static class PanelFeed
     [
         "cpu.load", "cpu.temp", "cpu.clock", "cpu.power", "cpu.threads",
         "gpu.load", "gpu.temp", "gpu.clock", "gpu.power", "gpu.vram.used", "gpu.vram.total",
+        "gpu.mem.dedicated", "gpu.mem.shared", "gpu.mem.shared.limit",
+        "gpu.eng.3d", "gpu.eng.compute", "gpu.eng.copy", "gpu.eng.decode", "gpu.eng.video",
         "ram.load", "ram.used", "ram.total", "ram.free",
         "disk.read", "disk.write",
         "net.rx", "net.tx", "net.rx.total", "net.tx.total",
@@ -175,9 +177,17 @@ internal static class PanelFeed
                  Stat("POWER", "gpu.power", "W", "bolt", decimals: 1),
                  Stat("VRAM", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1)],
                 [Stat("CLOCK", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2),
-                 Stat("VRAM TOTAL", "gpu.vram.total", "GB", "ram", decimals: 1)],
-                [Info("ADAPTER", Text("MODEL", "gpu.name"), Text("DRIVER", "gpu.driver")),
-                 Meters("MEMORY", Stat("VRAM", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1))]));
+                 Stat("VRAM TOTAL", "gpu.vram.total", "GB", "ram", decimals: 1),
+                 Stat("SHARED", "gpu.mem.shared", "GB", "ram", decimals: 1),
+                 Stat("DEDICATED", "gpu.mem.dedicated", "GB", "ram", decimals: 2)],
+                [Meters("ENGINES",
+                    Stat("3D", "gpu.eng.3d", "%", "gpu"), Stat("VIDEO DECODE", "gpu.eng.decode", "%", "clip"),
+                    Stat("VIDEO PROCESSING", "gpu.eng.video", "%", "clip"), Stat("COPY", "gpu.eng.copy", "%", "disk"),
+                    Stat("COMPUTE", "gpu.eng.compute", "%", "cpu")),
+                 Meters("MEMORY",
+                    Stat("IN USE", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1),
+                    Stat("SHARED RAM", "gpu.mem.shared", "GB", "ram", of: "gpu.mem.shared.limit", decimals: 1)),
+                 Info("ADAPTER", Text("MODEL", "gpu.name"), Text("ARCHITECTURE", "gpu.arch"), Text("DRIVER", "gpu.driver"), Text("DEVICE ID", "gpu.device"))]));
 
         var middle = new List<JsonObject>();
         if (features.Enabled(PanelFeatures.Memory))

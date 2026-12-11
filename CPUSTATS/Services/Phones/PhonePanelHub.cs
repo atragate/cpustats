@@ -473,7 +473,7 @@ internal sealed class PhonePanelHub : IDisposable
             // Only measure what the screens in use show: nothing at all while no phone is showing the panel.
             if (_server.Views.Count > 0)
             {
-                try { _systemReadings = _system.Sample(cores: AnyScreenNeeds("cpu.core"), drives: AnyScreenNeeds("drive."), extras: AnyScreenNeeds("net.ping")); }
+                try { _systemReadings = _system.Sample(cores: AnyScreenNeeds("cpu.core"), drives: AnyScreenNeeds("drive."), extras: AnyScreenNeeds("net.ping"), gpuMemory: AnyScreenNeeds("gpu.vram") || AnyScreenNeeds("gpu.mem"), gpuEngines: AnyScreenNeeds("gpu.eng")); }
                 catch (Exception error) when (error is not OperationCanceledException) { }
                 if (_features.Enabled(PanelFeatures.Apps) && _server.Views.Any(view => NeededForView(view) is not { } needed || needed.Contains("@apps")) && ++_appTick % 2 == 0)
                     PublishApps();

@@ -409,4 +409,24 @@ public sealed class PhonePanelTests
         Assert.False(actions.Execute("shortcut.5", new PcPolicy(true, false, shortcuts)).Ok);
         Assert.False(actions.Execute("nonsense", new PcPolicy(true, true, shortcuts)).Ok);
     }
+
+    [Theory]
+    [InlineData(0x7D67, "Xe-LPG · Arrow Lake")]
+    [InlineData(0x7D55, "Xe-LPG · Meteor Lake")]
+    [InlineData(0x56A0, "Xe-HPG · Arc Alchemist")]
+    [InlineData(0xA780, "Xe-LP · Raptor Lake")]
+    [InlineData(0x0001, null)]
+    public void NamesIntelFamiliesFromTheDeviceId(int device, string? family) => Assert.Equal(family, GpuProbe.IntelFamily(device));
+
+    [Fact]
+    public void ReplacesAGenericIntelNameButKeepsASpecificOne()
+    {
+        var generic = new GpuAdapter("Intel(R) Graphics", 0x8086, 0x7D67, 128 << 20, 19L << 30, 1, null);
+        Assert.Equal("Intel Graphics (Xe-LPG)", GpuProbe.BetterName(generic));
+        Assert.True(generic.Integrated);
+        var arc = new GpuAdapter("Intel(R) Arc(TM) A770 Graphics", 0x8086, 0x56A0, 16L << 30, 8L << 30, 2, null);
+        Assert.Equal("Intel(R) Arc(TM) A770 Graphics", GpuProbe.BetterName(arc));
+        Assert.False(arc.Integrated);
+        Assert.Equal("NVIDIA GeForce RTX 4070", GpuProbe.BetterName(new GpuAdapter("NVIDIA GeForce RTX 4070", 0x10DE, 0x2786, 12L << 30, 0, 3, null)));
+    }
 }

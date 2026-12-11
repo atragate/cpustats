@@ -21,6 +21,7 @@
     <Compile Include="../CPUSTATS/Services/Phones/Adb.cs" Link="Services/Phones/Adb.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/PanelFeed.cs" Link="Services/Phones/PanelFeed.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/IdleMonitor.cs" Link="Services/Phones/IdleMonitor.cs" />
+    <Compile Include="../CPUSTATS/Services/Phones/GpuProbe.cs" Link="Services/Phones/GpuProbe.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/PcActions.cs" Link="Services/Phones/PcActions.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/SystemMetrics.cs" Link="Services/Phones/SystemMetrics.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/PanelServer.cs" Link="Services/Phones/PanelServer.cs" />

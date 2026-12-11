@@ -24,7 +24,7 @@ internal sealed partial class SystemMetrics : IDisposable
     private long _energyAt;
 #endif
 
-    public Dictionary<string, double> Sample(bool cores = true, bool drives = true, bool extras = true)
+    public Dictionary<string, double> Sample(bool cores = true, bool drives = true, bool extras = true, bool gpuMemory = true, bool gpuEngines = true)
     {
         var metrics = new Dictionary<string, double>
         {
@@ -45,6 +45,7 @@ internal sealed partial class SystemMetrics : IDisposable
         }
         if (_samples % 10 == 0 || Text.Count == 0) RefreshText();
         if (extras) ReadExtras(metrics);
+        if (gpuMemory || gpuEngines) ReadGpu(metrics, gpuMemory, gpuEngines);
         if (_samples++ % 5 == 0) _processes = CountProcesses();
         if (_processes is { } processes) metrics["sys.procs"] = processes;
         if (ReadMemory() is var (used, total) && total > 0)
@@ -211,6 +212,20 @@ internal sealed partial class SystemMetrics : IDisposable
     }
 #endif
 
+    private readonly GpuProbe _gpu = new();
+    private Dictionary<string, string> _gpuText = [];
+
+    private void ReadGpu(Dictionary<string, double> metrics, bool memory, bool engines)
+    {
+        var text = new Dictionary<string, string>();
+        _gpu.Read(metrics, text, memory, engines);
+        if (text.Count == 0) return;
+        _gpuText = text;
+        var merged = new Dictionary<string, string>(Text);
+        foreach (var (key, value) in text) merged[key] = value;
+        Text = merged;
+    }
+
     private double? _ping;
     private long _pingAt;
 
@@ -267,6 +282,7 @@ internal sealed partial class SystemMetrics : IDisposable
         }
         if (_cpuCores is not null) text["cpu.cores.text"] = _cpuCores;
         if (_gpuDriver is not null) text["gpu.driver"] = _gpuDriver;
+        foreach (var (key, value) in _gpuText) text[key] = value;
         try
         {
             var adapter = NetworkInterface.GetAllNetworkInterfaces()
