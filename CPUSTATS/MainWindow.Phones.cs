@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         PhoneList.Children.Clear();
         foreach (var panel in panels)
         {
-            PhoneList.Children.Add(new Border { Height = 1, Background = (Avalonia.Media.IBrush?)this.FindResource("GaugeLine") });
+            PhoneList.Children.Add(new Border { Height = 1, Background = ThemeBrush("GaugeLine") });
             PhoneList.Children.Add(PhoneRow(hub, panel));
         }
 
@@ -93,6 +93,10 @@ public sealed partial class MainWindow
         }
     }
 
+    /// <summary>A brush from the theme dictionaries; null when the current theme has none.</summary>
+    private Avalonia.Media.IBrush? ThemeBrush(string key) =>
+        this.TryFindResource(key, ActualThemeVariant, out var resource) ? resource as Avalonia.Media.IBrush : null;
+
     private Control PhoneRow(PhonePanelHub hub, PhonePanel panel)
     {
         var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Margin = new(18, 13) };
@@ -100,7 +104,7 @@ public sealed partial class MainWindow
         text.Children.Add(new TextBlock { Text = panel.Name, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = Details(panel), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } });
         if (panel.Note is { Length: > 0 } note)
-            text.Children.Add(new TextBlock { Text = note, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = (Avalonia.Media.IBrush?)this.FindResource("GaugeNotice") });
+            text.Children.Add(new TextBlock { Text = note, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = ThemeBrush("GaugeNotice") });
         if (panel.Showing) text.Children.Add(BrightnessRow(hub, panel));
         row.Children.Add(text);
 
