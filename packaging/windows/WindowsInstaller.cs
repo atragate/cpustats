@@ -15,8 +15,43 @@ internal static class WindowsInstaller
     public static bool Installed { get { return MsiQueryProductState(BuildVersion.ProductCode) == 5; } }
     public static bool HasRelatedProduct { get { return MsiEnumRelatedProducts(UpgradeCode, 0, 0, new StringBuilder(39)) == 0; } }
 
+    /// <summary>
+    /// CPUSTATS starts the adb server from its own folder for phone panels, and that background process keeps adb.exe
+    /// open. It is not an app the user sees, so Setup stops it itself before replacing files.
+    /// </summary>
+    private static void StopInstalledAdb()
+    {
+        string folder = Path.Combine(Path.GetDirectoryName(AppPath), "platform-tools");
+        string adb = Path.Combine(folder, "adb.exe");
+        if (!File.Exists(adb)) return;
+        try
+        {
+            var start = new ProcessStartInfo(adb, "kill-server") { UseShellExecute = false, CreateNoWindow = true };
+            using (Process process = Process.Start(start)) { if (process != null) process.WaitForExit(5000); }
+        }
+        catch (System.ComponentModel.Win32Exception) { }
+        foreach (Process process in Process.GetProcessesByName("adb"))
+        {
+            using (process)
+            {
+                try
+                {
+                    string path = process.MainModule.FileName;
+                    if (path.StartsWith(folder, StringComparison.OrdinalIgnoreCase))
+                    {
+                        process.Kill();
+                        process.WaitForExit(3000);
+                    }
+                }
+                catch (System.ComponentModel.Win32Exception) { }
+                catch (InvalidOperationException) { }
+            }
+        }
+    }
+
     public static int Run(string package, string operation, InstallerMessage handler)
     {
+        StopInstalledAdb();
         bool stopped = false;
         uint result = 1603;
         using (var service = new ServiceController(SensorService))
