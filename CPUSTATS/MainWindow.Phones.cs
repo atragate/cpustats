@@ -44,7 +44,7 @@ public sealed partial class MainWindow
 
     internal void ShowPhoneSettings()
     {
-        ShowSettings(true);
+        ShowPage("Phones");
         Dispatcher.UIThread.Post(() => PhoneStatus.BringIntoView(), DispatcherPriority.Loaded);
     }
 
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
         if (_phones is not { } hub || _closed) return;
         var panels = hub.Panels;
         PhoneStatus.Text = hub.Status;
-        PhonesShowButton.IsEnabled = panels.Any(panel => panel.Ready);
+        PhonesShowButton.IsEnabled = panels.Any(panel => panel.Ready && panel.Enabled);
         UpdatePhoneControls(hub);
         PhonesChanged?.Invoke(this, EventArgs.Empty);
         if (_sliderActive) return;
@@ -99,50 +99,64 @@ public sealed partial class MainWindow
 
     private Control PhoneRow(PhonePanelHub hub, PhonePanel panel)
     {
-        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), ColumnSpacing = 12, Margin = new(18, 13) };
+        var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"), ColumnSpacing = 14, Margin = new(0, 6) };
+        row.Children.Add(new Avalonia.Controls.Shapes.Path
+        {
+            Data = Avalonia.Media.Geometry.Parse("M6 1 L18 1 L18 23 L6 23 Z M10 20 L14 20"),
+            Stroke = ThemeBrush("GaugeText"), StrokeThickness = 1.8, Width = 24, Height = 28,
+            Stretch = Avalonia.Media.Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center,
+        });
         var text = new StackPanel { Spacing = 3, VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(new TextBlock { Text = panel.Name, FontWeight = Avalonia.Media.FontWeight.SemiBold, TextWrapping = Avalonia.Media.TextWrapping.Wrap });
         text.Children.Add(new TextBlock { Text = Details(panel), TextWrapping = Avalonia.Media.TextWrapping.Wrap, Classes = { "muted" } });
         if (panel.Note is { Length: > 0 } note)
             text.Children.Add(new TextBlock { Text = note, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = ThemeBrush("GaugeNotice") });
-        if (panel.Showing) text.Children.Add(BrightnessRow(hub, panel));
+        if (panel.Enabled && panel.Showing) text.Children.Add(BrightnessRow(hub, panel));
+        Grid.SetColumn(text, 1);
         row.Children.Add(text);
 
         var actions = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, ItemSpacing = 8, LineSpacing = 8 };
         if (panel.Ready)
         {
-            if (panel.Showing) actions.Children.Add(Action("Identify", () => { hub.Identify(panel); return Task.CompletedTask; }));
-            else actions.Children.Add(Action("Show", () => hub.RelaunchAsync(panel)));
-
+            actions.Children.Add(Action(panel.Enabled ? "Disable" : "Enable", () => hub.SetPhoneEnabledAsync(panel, !panel.Enabled),
+                panel.Enabled ? "Stop showing CPUSTATS on this phone until you enable it again" : "Start showing CPUSTATS on this phone"));
             if (panel.Kiosk)
                 actions.Children.Add(Action("Release", () => hub.ReleaseKioskAsync(panel)));
-            else if (_confirmKiosk == panel.Identity)
-                actions.Children.Add(Action("Confirm lock", async () =>
-                {
-                    _confirmKiosk = null;
-                    await hub.LockKioskAsync(panel);
-                }));
-            else
-                actions.Children.Add(Action("Lock as panel", () =>
-                {
-                    // Device owner takes over the phone; ask for a second click.
-                    _confirmKiosk = panel.Identity;
-                    _phonesShown = null;
-                    RenderPhones();
-                    DispatcherTimer.RunOnce(() =>
-                    {
-                        if (_confirmKiosk != panel.Identity) return;
-                        _confirmKiosk = null;
-                        _phonesShown = null;
-                        RenderPhones();
-                    }, TimeSpan.FromSeconds(6));
-                    return Task.CompletedTask;
-                }, "Turns this phone into a dedicated panel: no status bar, notifications, Home or lock screen. The phone must have no accounts."));
+            if (panel.Enabled)
+            {
+                if (panel.Showing) actions.Children.Add(Action("Identify", () => { hub.Identify(panel); return Task.CompletedTask; }));
+                else actions.Children.Add(Action("Show", () => hub.RelaunchAsync(panel)));
 
+                if (!panel.Kiosk)
+                {
+                    if (_confirmKiosk == panel.Identity)
+                        actions.Children.Add(Action("Confirm lock", async () =>
+                        {
+                            _confirmKiosk = null;
+                            await hub.LockKioskAsync(panel);
+                        }));
+                    else
+                        actions.Children.Add(Action("Lock as panel", () =>
+                        {
+                            // Device owner takes over the phone; ask for a second click.
+                            _confirmKiosk = panel.Identity;
+                            _phonesShown = null;
+                            RenderPhones();
+                            DispatcherTimer.RunOnce(() =>
+                            {
+                                if (_confirmKiosk != panel.Identity) return;
+                                _confirmKiosk = null;
+                                _phonesShown = null;
+                                RenderPhones();
+                            }, TimeSpan.FromSeconds(6));
+                            return Task.CompletedTask;
+                        }, "Turns this phone into a dedicated panel: no status bar, notifications, Home or lock screen. The phone must have no accounts."));
+                }
+            }
             if (panel.Usb && !panel.Wifi)
                 actions.Children.Add(Action("Use Wi-Fi", () => hub.UseWifiAsync(panel), "Keep this panel working after you unplug the USB cable"));
         }
-        Grid.SetColumn(actions, 1);
+        Grid.SetColumn(actions, 2);
         row.Children.Add(actions);
         return row;
     }
@@ -152,7 +166,7 @@ public sealed partial class MainWindow
         var parts = new List<string>();
         parts.Add(panel.State switch
         {
-            "device" => panel.Showing ? "Showing the panel" : "Connected",
+            "device" => !panel.Enabled ? "Disabled" : panel.Showing ? "Showing the panel" : "Connected",
             "unauthorized" => "Allow USB debugging on the phone",
             "offline" => "Offline",
             var other => other,
@@ -169,7 +183,7 @@ public sealed partial class MainWindow
     }
 
     private static string Describe(PhonePanel panel) =>
-        $"{panel.Identity}|{panel.Name}|{panel.State}|{panel.Usb}|{panel.Wifi}|{panel.Showing}|{panel.Kiosk}|" +
+        $"{panel.Identity}|{panel.Name}|{panel.State}|{panel.Usb}|{panel.Wifi}|{panel.Showing}|{panel.Kiosk}|{panel.Enabled}|" +
         $"{panel.Client?.Battery}|{panel.Client?.Charging}|{panel.Client?.BatteryTemperature:0}|{panel.Note}|{panel.Brightness:0.00}";
 
     private Button Action(string label, Func<Task> run, string? tip = null)

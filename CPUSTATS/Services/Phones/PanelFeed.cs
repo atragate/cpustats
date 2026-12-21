@@ -48,6 +48,10 @@ internal sealed record LogEntry(DateTimeOffset At, string Level, string Source, 
 internal static class PanelFeed
 {
     public const int ProtocolVersion = 1;
+    public const int AppsLimit = 64;
+    public const string AppsView = "detail:@apps";
+    public const string AppsDetails = "@apps.detail";
+    public const string DiskDetails = "@disks";
     public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
@@ -73,18 +77,34 @@ internal static class PanelFeed
     public static string Hello(string host, string app) =>
         Line(new JsonObject { ["type"] = "hello", ["protocol"] = ProtocolVersion, ["host"] = host, ["app"] = app });
 
-    /// <summary>The full panel layout. Sections the user switched off in <paramref name="features"/> are left out.</summary>
-    /// <summary>The busiest applications, busiest first. <paramref name="icons"/> are base64 PNGs by app name; missing ones draw as a letter.</summary>
-    public static string Apps(IEnumerable<(string Name, double Cpu, string? Icon)> apps) => Line(new JsonObject
+    /// <summary>Ranked applications with combined process readings.</summary>
+    public static string Apps(IEnumerable<(AppUsage App, string? Icon)> apps) => Line(new JsonObject
     {
         ["type"] = "apps",
-        ["items"] = new JsonArray(apps.Select(app =>
+        ["items"] = new JsonArray(apps.Take(AppsLimit).Select(entry =>
         {
-            var item = new JsonObject { ["name"] = app.Name, ["cpu"] = Math.Round(app.Cpu, 1) };
-            if (app.Icon is not null) item["icon"] = app.Icon;
+            var (app, icon) = entry;
+            var item = new JsonObject { ["name"] = app.Name, ["processCount"] = app.ProcessCount };
+            if (app.Cpu is { } cpu) item["cpu"] = Math.Round(cpu, 1);
+            if (app.MemoryBytes is { } memory) item["memoryBytes"] = memory;
+            if (icon is not null) item["icon"] = icon;
             return (JsonNode)item;
         }).ToArray()),
     });
+
+    /// <summary>One event when a different application takes the CPU lead.</summary>
+    public static LogEntry? TopAppLog(string? previous, AppUsage? leader, DateTimeOffset now)
+    {
+        if (leader?.Cpu is not > 0 || string.Equals(previous, leader.Name, StringComparison.OrdinalIgnoreCase)) return null;
+        var memory = leader.MemoryBytes switch
+        {
+            long bytes when bytes >= 1_000_000_000 => FormattableString.Invariant($" · {bytes / 1e9:0.#} GB"),
+            { } bytes => FormattableString.Invariant($" · {bytes / 1e6:0.#} MB"),
+            _ => "",
+        };
+        var message = FormattableString.Invariant($"{leader.Name} {leader.Cpu:0.0}% CPU{memory} · {leader.ProcessCount} proc");
+        return new LogEntry(now, "INFO", "apps", message);
+    }
 
     /// <summary>The game now running with its icon (base64 PNG); no name means no game.</summary>
     public static string Game(string? name, string? icon)
@@ -97,13 +117,14 @@ internal static class PanelFeed
 
     /// <summary>
     /// The ids a screen needs, so the host only samples and sends those. <paramref name="view"/> is <c>home</c> or
-    /// <c>detail:KEY</c>. Besides value ids the set can hold <c>@log</c> and <c>@apps</c> for those message streams.
+    /// <c>detail:KEY</c>. The set can also hold the event log and application stream keys.
     /// </summary>
     public static HashSet<string> NeededIds(JsonObject layout, string view)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         // The control screen only shows these live facts; everything else can wait until the panel is back on a data screen.
         if (view == "detail:@control") return ["net.ping", "sys.uptime", "cpu.load", "ram.load", "gpu.load"];
+        if (view == AppsView && layout["apps"]?.GetValue<int>() > 0) return [AppsDetails];
         void Add(JsonNode? node) { if (node is JsonValue value && value.TryGetValue<string>(out var text) && text.Length > 0) ids.Add(text); }
         void AddStat(JsonNode? node)
         {
@@ -119,6 +140,7 @@ internal static class PanelFeed
             AddStat(tile["detail"]);
             AddStats(tile["stats"]);
             AddStats(tile["rows"]);
+            if (tile["diskDetails"]?.GetValue<bool>() == true) ids.Add(DiskDetails);
             if (!detail) return;
             AddStats(tile["more"]);
             if (tile["parts"] is not JsonArray parts) return;
@@ -155,6 +177,7 @@ internal static class PanelFeed
         return ids;
     }
 
+    /// <summary>The full panel layout. Sections the user switched off in <paramref name="features"/> are left out.</summary>
     public static string Layout(string title, PanelFeatures? features = null, IReadOnlyList<string>? drives = null, bool gaming = false, PanelOptions? options = null)
     {
         options ??= new PanelOptions();
@@ -169,7 +192,7 @@ internal static class PanelFeed
                  Stat("POWER", "cpu.power", "W", "bolt")],
                 [Stat("THREADS", "cpu.threads", "", "cpu"),
                  Stat("PROCESSES", "sys.procs", "", "pulse")],
-                [Bars("CORES", "cpu.core.", cores, "cpu.coreclock."), Apps("TOP PROCESSES"),
+                [Bars("CORES", "cpu.core.", cores, "cpu.coreclock."), Apps("TOP APPS"),
                  Info("PROCESSOR", Text("MODEL", "cpu.name"), Text("CORES", "cpu.cores.text"), Text("SYSTEM", "os.name"))]));
         if (features.Enabled(PanelFeatures.Gpu))
             top.Add(Card("gpu.load", "GPU", "gpu", "gpu.name", Cyan,
@@ -207,11 +230,15 @@ internal static class PanelFeed
                     Info("SYSTEM", Text("OS", "os.name"), Text("USER", "host.user"))),
             });
         if (features.Enabled(PanelFeatures.Disk))
-            middle.Add(Io("DISK", "disk", Violet, 1.45,
+        {
+            var disk = Io("DISK", "disk", Violet, 1.45,
                 [Stat("READ", "disk.read", "", "down", format: "bytes-rate"),
                  Stat("WRITE", "disk.write", "", "up", format: "bytes-rate")],
                 [], drives.Count == 0 ? [] : [Meters("DRIVES", drives.Select((name, index) =>
-                    Stat(name, $"drive.{index}.used", "GB", "disk", of: $"drive.{index}.total", decimals: 0)).ToArray())]));
+                    Stat(name, $"drive.{index}.used", "GB", "disk", of: $"drive.{index}.total", decimals: 0)).ToArray())]);
+            disk["diskDetails"] = true;
+            middle.Add(disk);
+        }
         if (features.Enabled(PanelFeatures.Network))
             middle.Add(Io("NETWORK", "net", Cyan, 1.45,
                 [Stat("RX", "net.rx", "", "down", format: "bits-rate"),
@@ -273,7 +300,8 @@ internal static class PanelFeed
         return Line(layout);
     }
 
-    public static string Values(TelemetrySnapshot snapshot, DateTimeOffset now, IReadOnlyDictionary<string, double>? system = null, IReadOnlyDictionary<string, string>? text = null, IReadOnlySet<string>? only = null)
+    public static string Values(TelemetrySnapshot snapshot, DateTimeOffset now, IReadOnlyDictionary<string, double>? system = null,
+        IReadOnlyDictionary<string, string>? text = null, IReadOnlySet<string>? only = null, PhysicalDiskSample? disks = null)
     {
         var fresh = now - snapshot.SampledAt <= StaleAfter;
         double? Reading(string id) => id switch
@@ -299,13 +327,25 @@ internal static class PanelFeed
         if (text is not null)
             foreach (var (key, value) in text)
                 if (only is null || only.Contains(key)) strings[key] = value;
-        return Line(new JsonObject
+        var message = new JsonObject
         {
             ["type"] = "values",
             ["t"] = snapshot.SampledAt.ToUnixTimeMilliseconds(),
             ["v"] = numbers,
             ["s"] = strings,
-        });
+        };
+        if (disks is not null && (only is null || only.Contains(DiskDetails)))
+        {
+            message["disks"] = new JsonObject
+            {
+                ["t"] = disks.Time,
+                ["items"] = new JsonArray(disks.Items.Select(disk => (JsonNode)new JsonObject
+                {
+                    ["id"] = disk.Id, ["name"] = disk.Name, ["active"] = disk.Active, ["read"] = disk.Read, ["write"] = disk.Write,
+                }).ToArray()),
+            };
+        }
+        return Line(message);
     }
 
     public static string Log(LogEntry entry) => Line(new JsonObject

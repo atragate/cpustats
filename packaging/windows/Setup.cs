@@ -47,10 +47,13 @@ internal static class Setup
             throw new IOException("Setup cannot use a redirected installer cache.");
 
         string version = FileVersionInfo.GetVersionInfo(Assembly.GetExecutingAssembly().Location).FileVersion;
-        string package = Path.Combine(cache, "CPUSTATS-" + version + ".msi");
         using (Stream source = Assembly.GetExecutingAssembly().GetManifestResourceStream("CPUSTATS.msi"))
         using (var sha = SHA256.Create())
         {
+            byte[] embeddedHash = sha.ComputeHash(source);
+            source.Position = 0;
+            string suffix = BitConverter.ToString(embeddedHash, 0, 8).Replace("-", "");
+            string package = Path.Combine(cache, "CPUSTATS-" + version + "-" + suffix + ".msi");
             if (!File.Exists(package))
             {
                 string temporary = Path.Combine(cache, Guid.NewGuid().ToString("N") + ".tmp");
@@ -66,7 +69,7 @@ internal static class Setup
 
             using (var cached = File.OpenRead(package))
             {
-                if (!StructuralEquals(sha.ComputeHash(source), sha.ComputeHash(cached)))
+                if (!StructuralEquals(embeddedHash, sha.ComputeHash(cached)))
                     throw new IOException("The cached installer differs from this copy of Setup.");
 
                 using (var window = new SetupWindow(package, version))

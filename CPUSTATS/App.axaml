@@ -5,13 +5,16 @@
     <ResourceDictionary>
       <ResourceDictionary.ThemeDictionaries>
         <ResourceDictionary x:Key="Dark">
-          <SolidColorBrush x:Key="GaugeWindow">#171D20</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugePanel">#20282C</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugeControl">#273237</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugeHover">#33434A</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugeLine">#39474D</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugeText">#F2F6F4</SolidColorBrush>
-          <SolidColorBrush x:Key="GaugeMuted">#AFBEC1</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeWindow">#17191B</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeSidebar">#141719</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeNavSelected">#292D31</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeNavAccent">#42B7F5</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugePanel">#212428</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeControl">#292E32</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeHover">#333A40</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeLine">#484E54</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeText">#F3F5F6</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeMuted">#B7C0C8</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeCpu">#85E6C3</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeGpu">#ACCAFF</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeTrack">#34434A</SolidColorBrush>
@@ -19,6 +22,9 @@
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="GaugeWindow">#E9EFEE</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeSidebar">#E3EAE8</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeNavSelected">#D3E5EC</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeNavAccent">#187EAB</SolidColorBrush>
           <SolidColorBrush x:Key="GaugePanel">#FAFCFB</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeControl">#EDF3F1</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeHover">#DFEBE7</SolidColorBrush>
@@ -36,8 +42,8 @@
   <Application.Styles>
     <FluentTheme>
       <FluentTheme.Palettes>
-        <ColorPaletteResources x:Key="Light" Accent="#0B7056"/>
-        <ColorPaletteResources x:Key="Dark" Accent="#85E6C3"/>
+        <ColorPaletteResources x:Key="Light" Accent="#187EAB"/>
+        <ColorPaletteResources x:Key="Dark" Accent="#42B7F5"/>
       </FluentTheme.Palettes>
     </FluentTheme>
     <StyleInclude Source="avares://CPUSTATS/Styles/CPUSTATS.axaml"/>

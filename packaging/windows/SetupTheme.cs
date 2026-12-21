@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -7,15 +8,15 @@ using Microsoft.Win32;
 internal sealed class SetupTheme
 {
     public readonly bool Dark;
-    public readonly Color Window, Panel, Header, HeaderText, HeaderAccent, Text, Accent, OnAccent, Track, Thumb;
+    public readonly Color Window, Panel, Header, HeaderEnd, Badge, HeaderText, HeaderAccent, Text, Accent, OnAccent, Track, Thumb, ProgressStart, ProgressEnd, LogSurface;
 
     public SetupTheme()
     {
         if (SystemInformation.HighContrast)
         {
-            Window = Panel = Header = SystemColors.Window;
+            Window = Panel = Header = HeaderEnd = Badge = LogSurface = SystemColors.Window;
             HeaderText = HeaderAccent = Text = SystemColors.WindowText;
-            Accent = Thumb = SystemColors.Highlight;
+            Accent = Thumb = ProgressStart = ProgressEnd = SystemColors.Highlight;
             OnAccent = SystemColors.HighlightText;
             Track = SystemColors.ControlDark;
             return;
@@ -27,6 +28,8 @@ internal sealed class SetupTheme
         Window = ColorOf(Dark ? "#171D20" : "#FAFCFB");
         Panel = ColorOf(Dark ? "#20282C" : "#EDF3F1");
         Header = ColorOf("#171D20");
+        HeaderEnd = ColorOf("#263438");
+        Badge = ColorOf("#273E3A");
         HeaderText = ColorOf("#F2F6F4");
         HeaderAccent = ColorOf("#85E6C3");
         Text = ColorOf(Dark ? "#F2F6F4" : "#152522");
@@ -34,6 +37,9 @@ internal sealed class SetupTheme
         OnAccent = ColorOf(Dark ? "#152522" : "#FFFFFF");
         Track = ColorOf(Dark ? "#39474D" : "#DCE7E5");
         Thumb = ColorOf(Dark ? "#719B90" : "#62877E");
+        ProgressStart = ColorOf(Dark ? "#34B9CF" : "#0B7056");
+        ProgressEnd = ColorOf(Dark ? "#85E6C3" : "#3BA98A");
+        LogSurface = ColorOf(Dark ? "#182327" : "#E4EEEA");
     }
 
     private static Color ColorOf(string value) { return ColorTranslator.FromHtml(value); }
@@ -86,16 +92,25 @@ internal sealed class SetupProgress : Control
 
     protected override void OnPaint(PaintEventArgs e)
     {
+        if (Width < 2 || Height < 2) return;
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        using (var shape = new GraphicsPath())
         using (var track = new SolidBrush(_theme.Track))
-        using (var fill = new SolidBrush(_theme.Accent))
+        using (var fill = new LinearGradientBrush(ClientRectangle, _theme.ProgressStart, _theme.ProgressEnd, 0f))
         {
-            e.Graphics.FillRectangle(track, ClientRectangle);
+            int diameter = Math.Min(Height, Width);
+            shape.AddArc(0, 0, diameter, diameter, 90, 180);
+            shape.AddArc(Width - diameter, 0, diameter, diameter, 270, 180);
+            shape.CloseFigure();
+            e.Graphics.FillPath(track, shape);
+            e.Graphics.SetClip(shape);
             if (_marquee)
             {
                 int segment = Width / 4;
                 e.Graphics.FillRectangle(fill, (Width + segment) * _phase / 100 - segment, 0, segment, Height);
             }
             else e.Graphics.FillRectangle(fill, 0, 0, Width * _value / 100, Height);
+            e.Graphics.ResetClip();
         }
     }
 

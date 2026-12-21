@@ -7,6 +7,9 @@ using System.Text.RegularExpressions;
 
 namespace CPUSTATS.Services.Phones;
 
+internal sealed record PhysicalDiskReading(string Id, string Name, double? Active, double? Read, double? Write);
+internal sealed record PhysicalDiskSample(long Time, IReadOnlyList<PhysicalDiskReading> Items);
+
 /// <summary>
 /// Readings the sensor snapshot doesn't carry: memory in GB, network and disk throughput, uptime.
 /// Rates are derived from counters, so the first sample has none.
@@ -16,7 +19,9 @@ internal sealed partial class SystemMetrics : IDisposable
     private long _networkAt, _diskAt;
     private int _samples;
     private int? _processes;
-    private long? _received, _sent, _read, _written;
+    private long? _received, _sent;
+    private IReadOnlyDictionary<string, DiskCounters> _diskCounters = new Dictionary<string, DiskCounters>();
+    public PhysicalDiskSample? PhysicalDisks { get; private set; }
 #if WINDOWS
     private System.Management.ManagementObjectSearcher? _diskSearcher, _frequencySearcher, _energySearcher;
 #else
@@ -72,27 +77,7 @@ internal sealed partial class SystemMetrics : IDisposable
             (_received, _sent, _networkAt) = (received, sent, now);
         }
 
-        if (ReadDisk() is { } disk)
-        {
-            if (disk.Rate)
-            {
-                metrics["disk.read"] = disk.Read;
-                metrics["disk.write"] = disk.Written;
-            }
-            else
-            {
-                if (_read is { } read && _written is { } written && now > _diskAt)
-                {
-                    var seconds = Stopwatch.GetElapsedTime(_diskAt, now).TotalSeconds;
-                    if (seconds > 0)
-                    {
-                        metrics["disk.read"] = Math.Max(0, disk.Read - read) / seconds;
-                        metrics["disk.write"] = Math.Max(0, disk.Written - written) / seconds;
-                    }
-                }
-                (_read, _written, _diskAt) = (disk.Read, disk.Written, now);
-            }
-        }
+        PhysicalDisks = new PhysicalDiskSample(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ReadDisks(metrics, now));
         return metrics;
     }
 
@@ -374,38 +359,62 @@ internal sealed partial class SystemMetrics : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
-    private sealed record DiskReading(long Read, long Written, bool Rate);
+    private sealed record DiskCounters(string Id, long Read, long Written, long? BusyMilliseconds);
 
-    private DiskReading? ReadDisk()
+    private IReadOnlyList<PhysicalDiskReading> ReadDisks(Dictionary<string, double> metrics, long now)
     {
         try
         {
 #if WINDOWS
-            if (OperatingSystem.IsWindows()) return WindowsDisk();
+            if (OperatingSystem.IsWindows()) return WindowsDisks(metrics);
 #endif
-            if (File.Exists("/proc/diskstats") && ParseDiskStats(File.ReadAllText("/proc/diskstats")) is var (read, written))
-                return new DiskReading(read, written, false);
+            if (!File.Exists("/proc/diskstats")) return [];
+            var counters = DiskCountersFrom(File.ReadAllText("/proc/diskstats")).ToDictionary(disk => disk.Id);
+            var elapsed = Stopwatch.GetElapsedTime(_diskAt, now);
+            var readings = new List<PhysicalDiskReading>();
+            foreach (var disk in counters.Values)
+            {
+                var previous = _diskCounters.GetValueOrDefault(disk.Id);
+                var read = previous is null ? null : DiskRate(previous.Read, disk.Read, elapsed.TotalSeconds);
+                var written = previous is null ? null : DiskRate(previous.Written, disk.Written, elapsed.TotalSeconds);
+                var active = previous?.BusyMilliseconds is { } before && disk.BusyMilliseconds is { } busy
+                    ? DiskActiveTime(before, busy, elapsed.TotalMilliseconds) : null;
+                readings.Add(new PhysicalDiskReading(disk.Id, disk.Id, active, read, written));
+            }
+            (_diskCounters, _diskAt) = (counters, now);
+            if (readings.Any(disk => disk.Read.HasValue)) metrics["disk.read"] = readings.Sum(disk => disk.Read ?? 0);
+            if (readings.Any(disk => disk.Write.HasValue)) metrics["disk.write"] = readings.Sum(disk => disk.Write ?? 0);
+            return readings;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-        return null;
+        return [];
     }
 
-    /// <summary>Total bytes read and written by whole disks in <c>/proc/diskstats</c>, partitions excluded.</summary>
-    public static (long Read, long Written)? ParseDiskStats(string text)
+    private static double? DiskRate(long before, long after, double seconds) =>
+        seconds > 0 && after >= before ? (after - before) / seconds : null;
+
+    internal static double? DiskActiveTime(long before, long after, double milliseconds) =>
+        DiskRate(before, after, milliseconds) is { } busy ? Math.Clamp(busy * 100, 0, 100) : null;
+
+    private static IEnumerable<DiskCounters> DiskCountersFrom(string text)
     {
-        long read = 0, written = 0;
-        var found = false;
         foreach (var line in text.Split('\n'))
         {
             var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             if (fields.Length < 10 || !WholeDisk().IsMatch(fields[2])) continue;
             if (!long.TryParse(fields[5], CultureInfo.InvariantCulture, out var sectorsRead) ||
                 !long.TryParse(fields[9], CultureInfo.InvariantCulture, out var sectorsWritten)) continue;
-            read += sectorsRead * 512;
-            written += sectorsWritten * 512;
-            found = true;
+            long? busy = fields.Length > 12 && long.TryParse(fields[12], CultureInfo.InvariantCulture, out var milliseconds)
+                ? milliseconds : null;
+            yield return new DiskCounters(fields[2], sectorsRead * 512, sectorsWritten * 512, busy);
         }
-        return found ? (read, written) : null;
+    }
+
+    /// <summary>Total bytes read and written by whole disks in <c>/proc/diskstats</c>, partitions excluded.</summary>
+    public static (long Read, long Written)? ParseDiskStats(string text)
+    {
+        var disks = DiskCountersFrom(text).ToArray();
+        return disks.Length == 0 ? null : (disks.Sum(disk => disk.Read), disks.Sum(disk => disk.Written));
     }
 
     [GeneratedRegex(@"\A(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme\d+n\d+|mmcblk\d+)\z")]
@@ -413,20 +422,43 @@ internal sealed partial class SystemMetrics : IDisposable
 
 #if WINDOWS
     [SupportedOSPlatform("windows")]
-    private DiskReading? WindowsDisk()
+    private IReadOnlyList<PhysicalDiskReading> WindowsDisks(Dictionary<string, double> metrics)
     {
+        var disks = new List<(int Number, PhysicalDiskReading Reading)>();
         try
         {
             _diskSearcher ??= new System.Management.ManagementObjectSearcher(
-                "SELECT DiskReadBytesPersec, DiskWriteBytesPersec FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk WHERE Name='_Total'");
-            foreach (System.Management.ManagementObject row in _diskSearcher.Get())
+                "SELECT Name, DiskReadBytesPersec, DiskWriteBytesPersec, PercentIdleTime FROM Win32_PerfFormattedData_PerfDisk_PhysicalDisk");
+            using var results = _diskSearcher.Get();
+            foreach (System.Management.ManagementObject row in results)
                 using (row)
-                    return new DiskReading(Convert.ToInt64(row["DiskReadBytesPersec"], CultureInfo.InvariantCulture),
-                        Convert.ToInt64(row["DiskWriteBytesPersec"], CultureInfo.InvariantCulture), true);
+                {
+                    var name = row["Name"] as string;
+                    var read = DiskValue(row, "DiskReadBytesPersec");
+                    var written = DiskValue(row, "DiskWriteBytesPersec");
+                    if (name == "_Total")
+                    {
+                        if (read is { } readRate) metrics["disk.read"] = readRate;
+                        if (written is { } writeRate) metrics["disk.write"] = writeRate;
+                    }
+                    else if (!string.IsNullOrWhiteSpace(name))
+                    {
+                        var parts = name.Split(' ', 2, StringSplitOptions.TrimEntries);
+                        var numbered = int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var number);
+                        var label = numbered && parts.Length > 1 ? $"Disk {number} ({parts[1]})" : numbered ? $"Disk {number}" : name;
+                        var active = DiskValue(row, "PercentIdleTime") is { } idle ? Math.Clamp(100 - idle, 0, 100) : (double?)null;
+                        // Include the instance's volume letters so a changed assignment starts a new history.
+                        disks.Add((numbered ? number : int.MaxValue, new PhysicalDiskReading(name, label, active, read, written)));
+                    }
+                }
         }
-        catch (Exception error) when (error is System.Management.ManagementException or COMException or InvalidCastException or FormatException) { }
-        return null;
+        catch (Exception error) when (error is System.Management.ManagementException or COMException or InvalidCastException or FormatException or UnauthorizedAccessException) { }
+        return disks.OrderBy(disk => disk.Number).Select(disk => disk.Reading).ToArray();
     }
+
+    [SupportedOSPlatform("windows")]
+    private static double? DiskValue(System.Management.ManagementObject row, string property) =>
+        row[property] is { } value ? Convert.ToDouble(value, CultureInfo.InvariantCulture) : null;
 #endif
 
     [SupportedOSPlatform("windows")]

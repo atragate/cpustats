@@ -30,6 +30,7 @@ public sealed partial class MainWindow : Window
     private string _transportStatus = "Waiting for first USB write";
     private Bitmap? _brandBitmap;
     private string? _brandVariant;
+    private string _currentPage = "Overview";
 
     internal CaseDisplayMode SelectedCaseDisplayMode => _preferences.DisplayMode;
     internal bool PanelUpdatesPaused { get; private set; }
@@ -47,6 +48,7 @@ public sealed partial class MainWindow : Window
     {
         ApplyTheme(_preferences.Theme);
         InitializeComponent();
+        UpdateShellLayout(Width);
         ActualThemeVariantChanged += (_, _) => RefreshBrand();
         RefreshBrand();
         Rotation.ItemsSource = AppPreferences.RotationOptions.Select(seconds =>
@@ -56,7 +58,12 @@ public sealed partial class MainWindow : Window
             return item;
         }).ToArray();
         DisplayMode.SelectedIndex = (int)_preferences.DisplayMode;
-        ThemeChoice.SelectedIndex = (int)_preferences.Theme;
+        switch (_preferences.Theme)
+        {
+            case AppTheme.Light: ThemeLight.IsChecked = true; break;
+            case AppTheme.Dark: ThemeDark.IsChecked = true; break;
+            default: ThemeSystem.IsChecked = true; break;
+        }
         Rotation.SelectedIndex = Array.IndexOf(AppPreferences.RotationOptions, _preferences.RotationSeconds);
         UpdateRotationAvailability();
         _settingsReady = true;
@@ -100,37 +107,71 @@ public sealed partial class MainWindow : Window
             };
     }
 
-    private void SettingsButton_Click(object? sender, RoutedEventArgs e) => ShowSettings(true);
-    private void BackButton_Click(object? sender, RoutedEventArgs e) => ShowSettings(false);
+    private void Navigate_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button button && button.Tag is string page) ShowPage(page);
+    }
 
     private void Window_SizeChanged(object? sender, SizeChangedEventArgs e)
     {
-        Classes.Set("wide", e.NewSize.Width >= 980 && e.NewSize.Height >= 560);
+        Classes.Set("wide", e.NewSize.Width >= 960 && e.NewSize.Height >= 560);
         Classes.Set("large", e.NewSize.Width >= 1440 && e.NewSize.Height >= 760);
+        UpdateShellLayout(e.NewSize.Width);
+    }
+
+    private void UpdateShellLayout(double width)
+    {
+        if (Sidebar is null) return;
+        bool wide = width >= 960;
+        ShellGrid.ColumnDefinitions = new ColumnDefinitions(wide ? "300,*" : "0,*");
+        Sidebar.IsVisible = wide;
+        CompactNavigation.IsVisible = !wide;
+
+        bool wifiInline = width >= 960;
+        WifiFields.ColumnDefinitions = new ColumnDefinitions(wifiInline ? "2*,2*,1.6*,Auto" : "*");
+        WifiFields.RowDefinitions = new RowDefinitions(wifiInline ? "Auto" : "Auto,Auto,Auto,Auto");
+        Grid.SetColumn(WifiPairAddress, wifiInline ? 1 : 0);
+        Grid.SetColumn(WifiCode, wifiInline ? 2 : 0);
+        Grid.SetColumn(WifiAddButton, wifiInline ? 3 : 0);
+        Grid.SetRow(WifiPairAddress, wifiInline ? 0 : 1);
+        Grid.SetRow(WifiCode, wifiInline ? 0 : 2);
+        Grid.SetRow(WifiAddButton, wifiInline ? 0 : 3);
+        WifiAddButton.HorizontalAlignment = wifiInline ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
     }
 
     private void Window_KeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Escape || !SettingsPage.IsVisible || DisplayMode.IsDropDownOpen
-            || Rotation.IsDropDownOpen || ThemeChoice.IsDropDownOpen) return;
-        ShowSettings(false);
+        if (e.Key != Key.Escape || _currentPage == "Overview" || DisplayMode.IsDropDownOpen
+            || Rotation.IsDropDownOpen) return;
+        ShowPage("Overview");
         e.Handled = true;
     }
 
-    private void ShowSettings(bool show)
+    private void ShowPage(string page)
     {
-        SettingsPage.IsVisible = BackButton.IsVisible = show;
-        OverviewPage.IsVisible = SettingsButton.IsVisible = !show;
+        _currentPage = page;
+        OverviewPage.IsVisible = page == "Overview";
+        CasePage.IsVisible = page == "Case";
+        PhonesPage.IsVisible = page == "Phones";
+        AppearancePage.IsVisible = page == "Appearance";
+        foreach (var (button, target) in new[]
+        {
+            (NavOverview, "Overview"), (NavCase, "Case"), (NavPhones, "Phones"), (NavAppearance, "Appearance"),
+            (CompactOverview, "Overview"), (CompactCase, "Case"), (CompactPhones, "Phones"), (CompactAppearance, "Appearance")
+        }) button.Classes.Set("selected", page == target);
         PageScroll.Offset = default;
-        if (show) BackButton.Focus();
-        else SettingsButton.Focus();
     }
 
-    private void Preferences_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    private void Theme_Checked(object? sender, RoutedEventArgs e) => UpdatePreferences();
+
+    private void Preferences_SelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdatePreferences();
+
+    private void UpdatePreferences()
     {
-        if (!_settingsReady || DisplayMode.SelectedIndex < 0 || ThemeChoice.SelectedIndex < 0 || Rotation.SelectedIndex < 0)
+        if (!_settingsReady || DisplayMode.SelectedIndex < 0 || Rotation.SelectedIndex < 0)
             return;
-        var next = new AppPreferences((AppTheme)ThemeChoice.SelectedIndex, (CaseDisplayMode)DisplayMode.SelectedIndex,
+        var theme = ThemeDark.IsChecked == true ? AppTheme.Dark : ThemeLight.IsChecked == true ? AppTheme.Light : AppTheme.System;
+        var next = new AppPreferences(theme, (CaseDisplayMode)DisplayMode.SelectedIndex,
             AppPreferences.RotationOptions[Rotation.SelectedIndex]);
         if (next == _preferences) return;
         if (next.DisplayMode != _preferences.DisplayMode || next.RotationSeconds != _preferences.RotationSeconds)
@@ -140,7 +181,9 @@ public sealed partial class MainWindow : Window
         UpdateRotationAvailability();
         var saved = _preferences.Save();
         SettingsNotice.IsVisible = !saved;
+        AppearanceNotice.IsVisible = !saved;
         SettingsNotice.Text = saved ? "" : "Changes apply now, but CPUSTATS couldn’t save them for next time.";
+        AppearanceNotice.Text = SettingsNotice.Text;
         PanelOptionsChanged?.Invoke(this, EventArgs.Empty);
     }
 

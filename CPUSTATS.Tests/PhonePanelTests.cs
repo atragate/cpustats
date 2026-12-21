@@ -168,6 +168,38 @@ public sealed class PhonePanelTests
     }
 
     [Fact]
+    public void DiskActiveTimeMeasuresBusyMillisecondsAndHandlesReset()
+    {
+        Assert.Equal(36.0, SystemMetrics.DiskActiveTime(10_000, 10_360, 1_000));
+        Assert.Equal(100.0, SystemMetrics.DiskActiveTime(10_000, 11_050, 1_000));
+        Assert.Equal(0.0, SystemMetrics.DiskActiveTime(10_000, 10_000, 1_000));
+        Assert.Null(SystemMetrics.DiskActiveTime(10_000, 100, 1_000));
+        Assert.Null(SystemMetrics.DiskActiveTime(10_000, 10_100, 0));
+    }
+
+    [Fact]
+    public void DiskActivityStreamsOnHomeAndDiskDetail()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var snapshot = new TelemetrySnapshot(null, null, null, null, null);
+        var disks = new PhysicalDiskSample(42, [new("0 C:", "Disk 0 (C:)", 37.5, 1234, null)]);
+        var layout = SampleLayout();
+        foreach (var view in new[] { "home", "detail:DISK" })
+        {
+            var message = System.Text.Json.Nodes.JsonNode.Parse(
+                PanelFeed.Values(snapshot, now, only: PanelFeed.NeededIds(layout, view), disks: disks))!;
+            Assert.Equal(42L, message["disks"]!["t"]!.GetValue<long>());
+            var disk = message["disks"]!["items"]![0]!;
+            Assert.Equal("0 C:", disk["id"]!.GetValue<string>());
+            Assert.Equal(37.5, disk["active"]!.GetValue<double>());
+            Assert.Equal(1234.0, disk["read"]!.GetValue<double>());
+            Assert.Null(disk["write"]);
+        }
+        var cpu = PanelFeed.Values(snapshot, now, only: PanelFeed.NeededIds(layout, "detail:cpu.load"), disks: disks);
+        Assert.Null(System.Text.Json.Nodes.JsonNode.Parse(cpu)!["disks"]);
+    }
+
+    [Fact]
     public void ClientInfoFollowsHelloAndStatus()
     {
         var info = new PanelClientInfo { Id = 1 }
@@ -244,14 +276,60 @@ public sealed class PhonePanelTests
     }
 
     [Fact]
-    public void AppsMessageCarriesNameLoadAndOptionalIcon()
+    public void AppRankingCombinesProcessesBeforeApplyingTheLimit()
     {
-        var message = System.Text.Json.Nodes.JsonNode.Parse(PanelFeed.Apps([("Chrome", 12.34, "AAAA"), ("Code", 3.0, null)]))!.AsObject();
+        var apps = AppActivity.RankApps(
+        [
+            (100, "Other", 12, 20_000),
+            (21, "Chrome", 8, 40_000),
+            (44, "chrome", 5, 20_000),
+            (45, "Chrome", null, null),
+            (72, "Quiet", 0, 30_000),
+            (73, "Quiet", 0, 15_000),
+            (91, "Unknown", null, null),
+        ], 4);
+        Assert.Equal(["Chrome", "Other", "Quiet", "Unknown"], apps.Select(app => app.Name));
+        Assert.Equal(new AppUsage("Chrome", 13, 60_000, 3, 21), apps[0]);
+        Assert.Equal(new AppUsage("Quiet", 0, 45_000, 2, 72), apps[2]);
+        Assert.Null(apps[3].Cpu);
+        Assert.Null(apps[3].MemoryBytes);
+    }
+
+    [Fact]
+    public void AppMessageCarriesCombinedMetricsAndQuietApps()
+    {
+        var apps = new (AppUsage App, string? Icon)[]
+        {
+            (new("Chrome", 12.34, 450_000_000, 5, 21), "AAAA"),
+            (new("Quiet", 0, null, 2, 44), null),
+        }.Concat(Enumerable.Range(50, 100).Select(pid => (new AppUsage($"Background {pid}", null, null, 1, pid), (string?)null)));
+        var message = System.Text.Json.Nodes.JsonNode.Parse(PanelFeed.Apps(apps))!.AsObject();
         Assert.Equal("apps", message["type"]!.GetValue<string>());
         var items = message["items"]!.AsArray();
-        Assert.Equal(2, items.Count);
+        Assert.Equal(64, items.Count);
+        Assert.Equal("Chrome", items[0]!["name"]!.GetValue<string>());
+        Assert.Equal(5, items[0]!["processCount"]!.GetValue<int>());
+        Assert.Equal(2, items[1]!["processCount"]!.GetValue<int>());
+        Assert.Equal(12.3, items[0]!["cpu"]!.GetValue<double>());
+        Assert.Equal(0, items[1]!["cpu"]!.GetValue<double>());
+        Assert.Null(items[2]!["cpu"]);
+        Assert.Equal(450_000_000L, items[0]!["memoryBytes"]!.GetValue<long>());
         Assert.Equal("AAAA", items[0]!["icon"]!.GetValue<string>());
         Assert.Null(items[1]!["icon"]);
+        Assert.Null(items[1]!["memoryBytes"]);
+        Assert.Equal("Background 111", items[63]!["name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void TopAppLogOnlyReportsANewActiveApp()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var chrome = new AppUsage("Chrome", 12.34, 450_000_000, 5, 21);
+        Assert.Equal("Chrome 12.3% CPU · 450 MB · 5 proc", PanelFeed.TopAppLog(null, chrome, now)?.Message);
+        Assert.Null(PanelFeed.TopAppLog("chrome", chrome with { Cpu = 50, IconPid = 44, ProcessCount = 4 }, now));
+        Assert.Null(PanelFeed.TopAppLog(chrome.Name, null, now));
+        Assert.Null(PanelFeed.TopAppLog(chrome.Name, new("Code", 0, null, 1, 44), now));
+        Assert.Equal("Code 8.0% CPU · 1 proc", PanelFeed.TopAppLog(chrome.Name, new("Code", 8, null, 1, 44), now)?.Message);
     }
 
     [Fact]
@@ -267,6 +345,42 @@ public sealed class PhonePanelTests
 
     private static System.Text.Json.Nodes.JsonObject SampleLayout(bool gaming = false) =>
         System.Text.Json.Nodes.JsonNode.Parse(PanelFeed.Layout("PC", null, ["C:", "D:"], gaming))!.AsObject();
+
+    [Fact]
+    public void TopAppsDetailOnlyNeedsAppUpdates()
+    {
+        Assert.Equal(new[] { "@apps.detail" }, PanelFeed.NeededIds(SampleLayout(), "detail:@apps"));
+        Assert.DoesNotContain("@apps.detail", PanelFeed.NeededIds(SampleLayout(gaming: true), "detail:@apps"));
+    }
+
+    [Fact]
+    public async Task AppDetailGetsTheCachedFullRankingAndHomeGetsTheSummary()
+    {
+        var layout = SampleLayout();
+        using var server = new PanelServer(PanelFeed.Hello("RIG", "test"), layout.ToJsonString(), port: 0)
+        {
+            NeededFor = view => PanelFeed.NeededIds(layout, view),
+        };
+        Assert.True(server.Start());
+        var apps = Enumerable.Range(1, 30).Select(index => (new AppUsage($"App {index}", 0, null, 1, index), (string?)null));
+        var summary = PanelFeed.Apps(apps.Take(5));
+        var full = PanelFeed.Apps(apps);
+        server.PublishApps(summary, full);
+
+        using var client = new TcpClient();
+        await client.ConnectAsync("127.0.0.1", server.Port);
+        using var reader = new StreamReader(client.GetStream(), Encoding.UTF8);
+        using var writer = new StreamWriter(client.GetStream(), new UTF8Encoding(false)) { AutoFlush = true };
+        Assert.Contains("hello", await ReadLine(reader));
+        Assert.Contains("layout", await ReadLine(reader));
+        Assert.Equal(summary, await ReadLine(reader));
+
+        await writer.WriteLineAsync("""{"type":"hello","serial":"S1"}""");
+        await writer.WriteLineAsync("""{"type":"view","screen":"detail","tile":"@apps"}""");
+        Assert.Equal(full, await ReadLine(reader));
+        await writer.WriteLineAsync("""{"type":"view","screen":"home"}""");
+        Assert.Equal(summary, await ReadLine(reader));
+    }
 
     [Fact]
     public void HomeNeedsOnlyWhatTheHomeScreenDraws()

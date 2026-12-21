@@ -3,28 +3,59 @@
         xmlns:controls="using:CPUSTATS.Controls"
         x:Class="CPUSTATS.MainWindow"
         Title="CPUSTATS"
-        Width="760" Height="490" MinWidth="490" MinHeight="410"
+        Width="1040" Height="650" MinWidth="490" MinHeight="410"
         FontFamily="{StaticResource InterFont}" FontSize="14"
         Background="{DynamicResource GaugeWindow}" Foreground="{DynamicResource GaugeText}"
         KeyDown="Window_KeyDown" SizeChanged="Window_SizeChanged">
-  <Grid RowDefinitions="Auto,*">
-    <Border Grid.Row="0" BorderBrush="{DynamicResource GaugeLine}" BorderThickness="0,0,0,1"
-            Background="{DynamicResource GaugePanel}">
-      <Grid ColumnDefinitions="*,Auto" Margin="26,12">
-        <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-          <Image x:Name="BrandMark" Width="35" Height="35" IsHitTestVisible="False"/>
-          <TextBlock Text="CPUSTATS" FontSize="19" FontWeight="SemiBold" VerticalAlignment="Center"/>
+  <Grid x:Name="ShellGrid" ColumnDefinitions="300,*">
+    <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource GaugeSidebar}"
+            BorderBrush="{DynamicResource GaugeLine}" BorderThickness="0,0,1,0">
+      <StackPanel Spacing="5">
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="30,24,20,22">
+          <Image x:Name="BrandMark" Width="1" Height="1" IsVisible="False" IsHitTestVisible="False"/>
+          <Path Width="30" Height="30" Stroke="{DynamicResource GaugeNavAccent}" StrokeThickness="2.6"
+                Stretch="Uniform" Data="M1 12 L6 12 L9 4 L12 20 L15 8 L18 12 L23 12"/>
+          <TextBlock Text="CPUSTATS" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
         </StackPanel>
-        <Button x:Name="SettingsButton" Grid.Column="1" Classes="gauge" Width="44" Padding="0"
-                HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Click="SettingsButton_Click"
-                AutomationProperties.Name="Settings" ToolTip.Tip="Settings">
-          <PathIcon Width="19" Height="19"
-                    Data="M12 8.5 A3.5 3.5 0 1 0 12 15.5 A3.5 3.5 0 1 0 12 8.5 Z M10 2 L14 2 L14.6 4.5 L16.3 5.5 L18.8 4.8 L20.8 8.2 L18.9 10 L18.9 12 L21 14 L19 17.5 L16.4 16.8 L14.6 17.8 L14 21 L10 21 L9.4 17.8 L7.6 16.8 L5 17.5 L3 14 L5.1 12 L5.1 10 L3.2 8.2 L5.2 4.8 L7.7 5.5 L9.4 4.5 Z M12 6.8 A5.2 5.2 0 1 0 12 17.2 A5.2 5.2 0 1 0 12 6.8 Z"/>
+        <Button x:Name="NavOverview" Classes="navigation selected" Click="Navigate_Click" Tag="Overview">
+          <StackPanel Orientation="Horizontal" Spacing="17">
+            <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
+                  Data="M2 3 L20 3 L20 17 L2 17 Z M7 21 L15 21 M11 17 L11 21"/>
+            <TextBlock Text="Overview" VerticalAlignment="Center"/>
+          </StackPanel>
         </Button>
-        <Button x:Name="BackButton" Grid.Column="1" Classes="gauge" Content="Back to overview"
-                IsVisible="False" Click="BackButton_Click"/>
-      </Grid>
+        <Border Height="1" Background="{DynamicResource GaugeLine}" Margin="26,17,26,13"/>
+        <TextBlock Text="Settings" Classes="navigation-label" Margin="30,0,0,3"/>
+        <Button x:Name="NavCase" Classes="navigation" Click="Navigate_Click" Tag="Case">
+          <StackPanel Orientation="Horizontal" Spacing="17">
+            <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
+                  Data="M5 2 L19 2 L19 22 L5 22 Z M8 6 L16 6 M8 10 L16 10 M8 14 L14 14"/>
+            <TextBlock Text="Case display" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="NavPhones" Classes="navigation" Click="Navigate_Click" Tag="Phones">
+          <StackPanel Orientation="Horizontal" Spacing="17">
+            <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
+                  Data="M6 1 L18 1 L18 23 L6 23 Z M10 20 L14 20"/>
+            <TextBlock Text="Phone panels" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+        <Button x:Name="NavAppearance" Classes="navigation" Click="Navigate_Click" Tag="Appearance">
+          <StackPanel Orientation="Horizontal" Spacing="17">
+            <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
+                  Data="M12 2 A10 10 0 1 0 12 22 C15 22 16 19 14 18 C12 17 13 15 16 15 C22 15 24 10 19 5 A10 10 0 0 0 12 2 Z M6 10 L6.2 10 M9 6 L9.2 6 M14 6 L14.2 6 M18 10 L18.2 10"/>
+            <TextBlock Text="Appearance" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*">
+      <WrapPanel x:Name="CompactNavigation" Grid.Row="0" IsVisible="False" Margin="12,10" ItemSpacing="6" LineSpacing="6">
+        <Button x:Name="CompactOverview" Classes="navigation compact selected" Content="Overview" Click="Navigate_Click" Tag="Overview"/>
+        <Button x:Name="CompactCase" Classes="navigation compact" Content="Case display" Click="Navigate_Click" Tag="Case"/>
+        <Button x:Name="CompactPhones" Classes="navigation compact" Content="Phone panels" Click="Navigate_Click" Tag="Phones"/>
+        <Button x:Name="CompactAppearance" Classes="navigation compact" Content="Appearance" Click="Navigate_Click" Tag="Appearance"/>
+      </WrapPanel>
     <ScrollViewer Grid.Row="1" x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled">
       <Grid Classes="page">
         <StackPanel x:Name="OverviewPage" Classes="overview" MaxWidth="1440">
@@ -84,147 +115,130 @@
                      FontSize="13" Foreground="{DynamicResource GaugeNotice}"/>
         </StackPanel>
 
-        <StackPanel x:Name="SettingsPage" MaxWidth="720" Spacing="17" IsVisible="False">
-          <StackPanel Spacing="4">
-            <TextBlock Text="Settings" FontSize="32" FontWeight="SemiBold"/>
-            <TextBlock Text="Choose what your case shows and how the app looks." Classes="muted" TextWrapping="Wrap"/>
-          </StackPanel>
-          <Border Background="{DynamicResource GaugePanel}" BorderBrush="{DynamicResource GaugeLine}"
-                  BorderThickness="1" CornerRadius="13">
-            <StackPanel>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,15">
-                <StackPanel Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="Case display" Classes="section"/>
-                  <TextBlock x:Name="DeviceStatus" Text="Looking for your display…" Classes="muted" TextWrapping="Wrap"/>
-                </StackPanel>
-                <Button x:Name="ReconnectButton" Grid.Column="1" Classes="gauge" Content="Reconnect"
-                        VerticalAlignment="Center" Click="ReconnectButton_Click"/>
-              </Grid>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <StackPanel Margin="18,15" Spacing="13">
-                <Grid ColumnDefinitions="*,2*" ColumnSpacing="14">
-                  <StackPanel Spacing="3" VerticalAlignment="Center">
-                    <TextBlock Text="Show on case" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <ComboBox x:Name="DisplayMode" Grid.Column="1" Classes="preference"
-                            AutomationProperties.Name="Show on case" SelectionChanged="Preferences_SelectionChanged">
-                    <ComboBoxItem Classes="preference-item" Content="Alternate temp and usage"/>
-                    <ComboBoxItem Classes="preference-item" Content="Temperature (°C)"/>
-                    <ComboBoxItem Classes="preference-item" Content="Usage (%)"/>
-                    <ComboBoxItem Classes="preference-item" Content="Temperature (°F)"/>
-                  </ComboBox>
-                </Grid>
-                <Grid ColumnDefinitions="*,2*" ColumnSpacing="14">
-                  <StackPanel Spacing="3" VerticalAlignment="Center">
-                    <TextBlock Text="Switch every" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                    <TextBlock x:Name="RotationHint" Text="When alternating" Classes="muted" TextWrapping="Wrap"/>
-                  </StackPanel>
-                  <ComboBox x:Name="Rotation" Grid.Column="1" Classes="preference"
-                            AutomationProperties.Name="Switch every" SelectionChanged="Preferences_SelectionChanged"/>
-                </Grid>
-              </StackPanel>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <Grid ColumnDefinitions="*,2*" ColumnSpacing="14" Margin="18,15">
-                <TextBlock Text="App theme" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                <ComboBox x:Name="ThemeChoice" Grid.Column="1" Classes="preference"
-                          AutomationProperties.Name="App theme" SelectionChanged="Preferences_SelectionChanged">
-                  <ComboBoxItem Classes="preference-item" Content="Match system"/>
-                  <ComboBoxItem Classes="preference-item" Content="Light"/>
-                  <ComboBoxItem Classes="preference-item" Content="Dark"/>
-                </ComboBox>
-              </Grid>
+        <StackPanel x:Name="CasePage" Classes="settings-page" Spacing="20" IsVisible="False">
+          <TextBlock Text="Case display" Classes="settings-title"/>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="5">
+              <TextBlock Text="Display connection" Classes="section"/>
+              <TextBlock x:Name="DeviceStatus" Text="Looking for your display…" Classes="muted" TextWrapping="Wrap"/>
             </StackPanel>
-          </Border>
-          <Border Background="{DynamicResource GaugePanel}" BorderBrush="{DynamicResource GaugeLine}"
-                  BorderThickness="1" CornerRadius="13">
-            <StackPanel>
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="18,15">
-                <StackPanel Spacing="4" VerticalAlignment="Center">
-                  <TextBlock Text="Phone panels" Classes="section"/>
-                  <TextBlock x:Name="PhoneStatus" Text="Starting…" Classes="muted" TextWrapping="Wrap"/>
-                </StackPanel>
-                <Button x:Name="PhonesShowButton" Grid.Column="1" Classes="gauge" Content="Show on phones"
-                        VerticalAlignment="Center" Click="PhonesShowButton_Click"
-                        ToolTip.Tip="Bring the panel to the front on every connected phone"/>
-              </Grid>
-              <StackPanel x:Name="PhoneList"/>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <Grid Margin="18,13" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Text="Let phones send media and shortcut keys" FontWeight="SemiBold"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Play, pause, volume, screenshot, Game Bar and your program shortcuts, from the control screen (tap the PC name on the phone)."/>
-                </StackPanel>
-                <ToggleSwitch x:Name="MediaSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent="" AutomationProperties.Name="Let phones send media and shortcut keys"/>
-              </Grid>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <Grid Margin="18,13" ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Text="Let phones lock, sleep, restart or shut down this PC" FontWeight="SemiBold"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap" Text="Off by default. Restart and shut down need a press and hold and count down 10 seconds so they can be cancelled."/>
-                </StackPanel>
-                <ToggleSwitch x:Name="PowerSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent="" AutomationProperties.Name="Let phones lock, sleep, restart or shut down this PC"/>
-              </Grid>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <Grid Margin="18,13" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="12">
-                <StackPanel Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Text="Pause when the PC is idle" FontWeight="SemiBold"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap"
-                             Text="Turns the phone screens off after no keyboard or mouse use, and wakes them when you are back. Not while a game is running."/>
-                </StackPanel>
-                <ComboBox x:Name="IdleMinutesBox" Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
-                          AutomationProperties.Name="Minutes of inactivity before the phones pause"/>
-                <ToggleSwitch x:Name="IdlePauseSwitch" Grid.Column="2" VerticalAlignment="Center" OnContent="" OffContent=""
-                              AutomationProperties.Name="Pause phones when the PC is idle"/>
-              </Grid>
-              <StackPanel x:Name="PhoneControls" IsVisible="False">
-                <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-                <StackPanel Margin="18,15" Spacing="12">
-                  <StackPanel Spacing="3">
-                    <TextBlock Text="Panel controls" Classes="section"/>
-                    <TextBlock Classes="muted" TextWrapping="Wrap"
-                               Text="These apply while a phone shows the panel. Changes reach the phones at once."/>
-                  </StackPanel>
-                  <Grid ColumnDefinitions="*,2*,Auto" ColumnSpacing="14">
-                    <TextBlock Text="Brightness, all phones" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
-                    <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                      <Slider x:Name="AllBrightness" Minimum="5" Maximum="100" Value="100" VerticalAlignment="Center"
-                              AutomationProperties.Name="Brightness for all phones"/>
-                      <TextBlock x:Name="AllBrightnessText" Grid.Column="1" Text="Auto" Classes="muted"
-                                 VerticalAlignment="Center" MinWidth="40" TextAlignment="Right"/>
-                    </Grid>
-                    <Button x:Name="AllBrightnessAuto" Grid.Column="2" Classes="gauge" Content="Auto" Click="AllBrightnessAuto_Click"
-                            ToolTip.Tip="Use each phone's own brightness setting"/>
-                  </Grid>
-                  <StackPanel Spacing="6">
-                    <TextBlock Text="Show on the panel" FontWeight="SemiBold"/>
-                    <WrapPanel x:Name="FeatureList" ItemSpacing="22" LineSpacing="4"/>
-                  </StackPanel>
-                </StackPanel>
-              </StackPanel>
-              <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-              <StackPanel Margin="18,15" Spacing="10">
-                <StackPanel Spacing="3">
-                  <TextBlock Text="Add a phone over Wi-Fi" FontWeight="SemiBold"/>
-                  <TextBlock Classes="muted" TextWrapping="Wrap"
-                             Text="On the phone, open Developer options → Wireless debugging. Enter its IP address and port. To pair a new phone, choose Pair device with pairing code and also enter the pairing address and code."/>
-                </StackPanel>
-                <Grid ColumnDefinitions="2*,2*,*" ColumnSpacing="10">
-                  <TextBox x:Name="WifiAddress" Watermark="IP address:port" AutomationProperties.Name="Wireless debugging address"/>
-                  <TextBox x:Name="WifiPairAddress" Grid.Column="1" Watermark="Pairing address (optional)" AutomationProperties.Name="Pairing address"/>
-                  <TextBox x:Name="WifiCode" Grid.Column="2" Watermark="Code" AutomationProperties.Name="Pairing code"/>
-                </Grid>
-                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                  <TextBlock x:Name="WifiResult" Classes="muted" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                  <Button x:Name="WifiAddButton" Grid.Column="1" Classes="gauge" Content="Connect" Click="WifiAddButton_Click"/>
-                </Grid>
-                <StackPanel x:Name="WifiSaved" Spacing="6"/>
-              </StackPanel>
+            <Button x:Name="ReconnectButton" Grid.Column="1" Classes="gauge" Content="Reconnect"
+                    VerticalAlignment="Center" Click="ReconnectButton_Click"/>
+          </Grid>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <Grid ColumnDefinitions="260,*" ColumnSpacing="18" RowDefinitions="Auto,Auto" RowSpacing="22">
+            <TextBlock Text="Show on case" FontWeight="SemiBold" VerticalAlignment="Center"/>
+            <ComboBox x:Name="DisplayMode" Grid.Column="1" Classes="preference" MaxWidth="480"
+                      AutomationProperties.Name="Show on case" SelectionChanged="Preferences_SelectionChanged">
+              <ComboBoxItem Classes="preference-item" Content="Alternate temp and usage"/>
+              <ComboBoxItem Classes="preference-item" Content="Temperature (°C)"/>
+              <ComboBoxItem Classes="preference-item" Content="Usage (%)"/>
+              <ComboBoxItem Classes="preference-item" Content="Temperature (°F)"/>
+            </ComboBox>
+            <StackPanel Grid.Row="1" Spacing="3" VerticalAlignment="Center">
+              <TextBlock Text="Switch every" FontWeight="SemiBold"/>
+              <TextBlock x:Name="RotationHint" Text="When alternating" Classes="muted" TextWrapping="Wrap"/>
             </StackPanel>
-          </Border>
+            <ComboBox x:Name="Rotation" Grid.Row="1" Grid.Column="1" Classes="preference" MaxWidth="480"
+                      AutomationProperties.Name="Switch every" SelectionChanged="Preferences_SelectionChanged"/>
+          </Grid>
           <TextBlock x:Name="SettingsNotice" IsVisible="False" TextWrapping="Wrap"
+                     FontSize="13" Foreground="{DynamicResource GaugeNotice}"/>
+        </StackPanel>
+
+        <StackPanel x:Name="PhonesPage" Classes="settings-page" Spacing="20" IsVisible="False">
+          <TextBlock Text="Phone panels" Classes="settings-title"/>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+            <StackPanel Spacing="4">
+              <TextBlock Text="Devices" Classes="section"/>
+              <TextBlock x:Name="PhoneStatus" Text="Starting…" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+            <Button x:Name="PhonesShowButton" Grid.Column="1" Classes="gauge" Content="Show on phones"
+                    VerticalAlignment="Center" Click="PhonesShowButton_Click"
+                    ToolTip.Tip="Bring the panel to the front on every connected phone"/>
+          </Grid>
+          <StackPanel x:Name="PhoneList"/>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <TextBlock Text="Phone controls" Classes="section"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Media and shortcut keys" FontWeight="SemiBold"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Play, pause, volume, screenshots, Game Bar and program shortcuts."/>
+            </StackPanel>
+            <ToggleSwitch x:Name="MediaSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent=""
+                          AutomationProperties.Name="Let phones send media and shortcut keys"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Spacing="3">
+              <TextBlock Text="PC power controls" FontWeight="SemiBold"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Allow lock, sleep, restart and shutdown. Restart and shutdown have a 10-second countdown."/>
+            </StackPanel>
+            <ToggleSwitch x:Name="PowerSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent=""
+                          AutomationProperties.Name="Let phones lock, sleep, restart or shut down this PC"/>
+          </Grid>
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="14">
+            <StackPanel Spacing="3">
+              <TextBlock Text="Pause when PC is idle" FontWeight="SemiBold"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap" Text="Turn off phone screens when idle, except while gaming."/>
+            </StackPanel>
+            <ComboBox x:Name="IdleMinutesBox" Grid.Column="1" VerticalAlignment="Center" MinWidth="110"
+                      AutomationProperties.Name="Minutes of inactivity before the phones pause"/>
+            <ToggleSwitch x:Name="IdlePauseSwitch" Grid.Column="2" VerticalAlignment="Center" OnContent="" OffContent=""
+                          AutomationProperties.Name="Pause phones when the PC is idle"/>
+          </Grid>
+          <StackPanel x:Name="PhoneControls" IsVisible="False" Spacing="13">
+            <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+            <TextBlock Text="Panel controls" Classes="section"/>
+            <Grid ColumnDefinitions="*,2*,Auto" ColumnSpacing="14">
+              <TextBlock Text="Brightness, all phones" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
+              <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                <Slider x:Name="AllBrightness" Minimum="5" Maximum="100" Value="100" VerticalAlignment="Center"
+                        AutomationProperties.Name="Brightness for all phones"/>
+                <TextBlock x:Name="AllBrightnessText" Grid.Column="1" Text="Auto" Classes="muted"
+                           VerticalAlignment="Center" MinWidth="40" TextAlignment="Right"/>
+              </Grid>
+              <Button x:Name="AllBrightnessAuto" Grid.Column="2" Classes="gauge" Content="Auto" Click="AllBrightnessAuto_Click"
+                      ToolTip.Tip="Use each phone's own brightness setting"/>
+            </Grid>
+            <StackPanel Spacing="6">
+              <TextBlock Text="Show on the panel" FontWeight="SemiBold"/>
+              <WrapPanel x:Name="FeatureList" ItemSpacing="22" LineSpacing="4"/>
+            </StackPanel>
+          </StackPanel>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <StackPanel Spacing="4">
+            <TextBlock Text="Add a phone over Wi-Fi" Classes="section"/>
+            <TextBlock Classes="muted" TextWrapping="Wrap"
+                       Text="Open Developer options → Wireless debugging on your phone. Enter its address and port to connect."/>
+          </StackPanel>
+          <Grid x:Name="WifiFields" ColumnDefinitions="2*,2*,1.6*,Auto" ColumnSpacing="10" RowSpacing="10">
+            <TextBox x:Name="WifiAddress" Watermark="IP address:port" AutomationProperties.Name="Wireless debugging address"/>
+            <TextBox x:Name="WifiPairAddress" Grid.Column="1" Watermark="Pairing address (optional)" AutomationProperties.Name="Pairing address"/>
+            <TextBox x:Name="WifiCode" Grid.Column="2" Watermark="Code" AutomationProperties.Name="Pairing code"/>
+            <Button x:Name="WifiAddButton" Grid.Column="3" Classes="gauge" Content="Connect" Click="WifiAddButton_Click"/>
+          </Grid>
+          <TextBlock x:Name="WifiResult" Classes="muted" TextWrapping="Wrap"/>
+          <StackPanel x:Name="WifiSaved" Spacing="6"/>
+        </StackPanel>
+
+        <StackPanel x:Name="AppearancePage" Classes="settings-page" Spacing="20" IsVisible="False">
+          <TextBlock Text="Appearance" Classes="settings-title"/>
+          <Border Height="1" Background="{DynamicResource GaugeLine}"/>
+          <Grid ColumnDefinitions="260,*" ColumnSpacing="18">
+            <TextBlock Text="App theme" FontSize="16" VerticalAlignment="Top"/>
+            <StackPanel Grid.Column="1" Spacing="11">
+              <RadioButton x:Name="ThemeSystem" GroupName="AppTheme" Content="Match system" Checked="Theme_Checked"/>
+              <RadioButton x:Name="ThemeLight" GroupName="AppTheme" Content="Light" Checked="Theme_Checked"/>
+              <RadioButton x:Name="ThemeDark" GroupName="AppTheme" Content="Dark" Checked="Theme_Checked"/>
+            </StackPanel>
+          </Grid>
+          <TextBlock x:Name="AppearanceNotice" IsVisible="False" TextWrapping="Wrap"
                      FontSize="13" Foreground="{DynamicResource GaugeNotice}"/>
         </StackPanel>
       </Grid>
     </ScrollViewer>
+    </Grid>
   </Grid>
 </Window>

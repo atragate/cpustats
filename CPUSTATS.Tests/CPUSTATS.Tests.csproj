@@ -20,6 +20,7 @@
     <Compile Include="../CPUSTATS/Services/LayoutStore.cs" Link="Services/LayoutStore.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/Adb.cs" Link="Services/Phones/Adb.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/PanelFeed.cs" Link="Services/Phones/PanelFeed.cs" />
+    <Compile Include="../CPUSTATS/Services/Phones/AppActivity.cs" Link="Services/Phones/AppActivity.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/IdleMonitor.cs" Link="Services/Phones/IdleMonitor.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/GpuProbe.cs" Link="Services/Phones/GpuProbe.cs" />
     <Compile Include="../CPUSTATS/Services/Phones/PcActions.cs" Link="Services/Phones/PcActions.cs" />

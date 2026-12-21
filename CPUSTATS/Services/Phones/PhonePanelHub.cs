@@ -13,7 +13,8 @@ internal sealed record PhonePanel(
     string State,
     PanelClientInfo? Client,
     string? Note,
-    double? Brightness = null)
+    double? Brightness = null,
+    bool Enabled = true)
 {
     public bool Ready => State == "device";
     public bool Showing => Client is not null;
@@ -47,7 +48,8 @@ internal sealed class PhonePanelHub : IDisposable
     private DateTimeOffset _lastWifiAttempt = DateTimeOffset.MinValue;
     private readonly SystemMetrics _system = new();
     private readonly AlertTracker _alerts = new();
-    private IReadOnlyDictionary<string, double>? _systemReadings;
+    private sealed record SystemSample(IReadOnlyDictionary<string, double> Readings, PhysicalDiskSample? Disks);
+    private SystemSample? _systemSample;
     private HashSet<string> _seenPhones = [];
     private Task? _loop, _metricsLoop, _idleLoop;
 
@@ -264,9 +266,10 @@ internal sealed class PhonePanelHub : IDisposable
     private void OnViewChanged(int client, string view)
     {
         if (_lastSnapshot is not { } snapshot) return;
-        var readings = _systemReadings is { } system ? new Dictionary<string, double>(system) : [];
+        var system = _systemSample;
+        var readings = system is null ? new Dictionary<string, double>() : new Dictionary<string, double>(system.Readings);
         if (_gaming) AddGameReadings(snapshot, readings);
-        _server.SendToClient(client, PanelFeed.Values(snapshot, _lastPublish, readings, TextFor(), NeededForView(view)));
+        _server.SendToClient(client, PanelFeed.Values(snapshot, _lastPublish, readings, TextFor(), NeededForView(view), system?.Disks));
     }
 
     // ---- Panel controls: which sections show, and how bright the phones are -----------------------
@@ -355,7 +358,8 @@ internal sealed class PhonePanelHub : IDisposable
                         : best.Model ?? best.Serial;
                     _notes.TryGetValue(group.Key, out var note);
                     return new PhonePanel(group.Key, name, serials, group.Any(device => !device.Wireless),
-                        group.Any(device => device.Wireless), best.State, client, note, BrightnessFor(group.Key));
+                        group.Any(device => device.Wireless), best.State, client, note, BrightnessFor(group.Key),
+                        !_preferences.DisabledPhones.Contains(group.Key));
                 })
                 .OrderBy(panel => panel.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToArray();
@@ -382,11 +386,12 @@ internal sealed class PhonePanelHub : IDisposable
         var now = DateTimeOffset.Now;
         _lastSnapshot = snapshot;
         _lastPublish = now;
-        var readings = _systemReadings is { } system ? new Dictionary<string, double>(system) : [];
+        var system = _systemSample;
+        var readings = system is null ? new Dictionary<string, double>() : new Dictionary<string, double>(system.Readings);
         UpdateGame(snapshot, readings);
         var text = TextFor();
         if (_server.Views.Count > 0)
-            _server.PublishValues(view => PanelFeed.Values(snapshot, now, readings, text, NeededForView(view)));
+            _server.PublishValues(view => PanelFeed.Values(snapshot, now, readings, text, NeededForView(view), system?.Disks));
         foreach (var alert in _alerts.Evaluate(snapshot, now))
             _server.PublishLog(PanelFeed.Log(alert));
     }
@@ -443,7 +448,7 @@ internal sealed class PhonePanelHub : IDisposable
         _gaming = gaming;
         SetLayout(BuildLayout(gaming));
         _server.PublishGame(gaming
-            ? PanelFeed.Game(_gameName, _apps.Icon(new AppUsage(_gameName ?? "", 0, _gamePath), 96, _gameWindow))
+            ? PanelFeed.Game(_gameName, _apps.Icon(_gamePath, 96, _gameWindow))
             : PanelFeed.Game(null, null));
         _server.PublishLog(PanelFeed.Log(new LogEntry(DateTimeOffset.Now, "INFO", "game", gaming ? $"{_gameName} detected, showing FPS" : "Game closed")));
     }
@@ -451,21 +456,29 @@ internal sealed class PhonePanelHub : IDisposable
     private void Log(string level, string source, string message) =>
         _server.PublishLog(PanelFeed.Log(new LogEntry(DateTimeOffset.Now, level, source, message)));
 
-    /// <summary>Samples network, disk, memory and uptime off the UI thread, so a slow WMI call never stalls the window.</summary>
     private readonly AppActivity _apps = new();
     private int _appTick;
+    private string? _topApp;
 
-    /// <summary>Sends the three busiest apps with their icons. The busiest goes first; the phone puts it in the middle.</summary>
     private void PublishApps()
     {
         try
         {
-            var top = _apps.Sample(5);
-            _server.PublishApps(PanelFeed.Apps(top.Select(app => (app.Name, app.Cpu, _apps.Icon(app)))));
+            var top = _apps.Sample(PanelFeed.AppsLimit);
+            var leader = top.FirstOrDefault();
+            if (leader is not null && PanelFeed.TopAppLog(_topApp, leader, DateTimeOffset.Now) is { } entry)
+            {
+                _server.PublishLog(PanelFeed.Log(entry));
+                _topApp = leader.Name;
+            }
+            // Keep the ranking payload small. Apps below the first twelve use initials.
+            var withIcons = top.Select((app, index) => (app, index < 12 ? _apps.ProcessIcon(app.IconPid) : null)).ToArray();
+            _server.PublishApps(PanelFeed.Apps(withIcons.Take(5)), PanelFeed.Apps(withIcons));
         }
         catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception or IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>Samples system and app activity off the UI thread.</summary>
     private async Task SampleSystemAsync(CancellationToken cancellation)
     {
         while (!cancellation.IsCancellationRequested)
@@ -473,9 +486,15 @@ internal sealed class PhonePanelHub : IDisposable
             // Only measure what the screens in use show: nothing at all while no phone is showing the panel.
             if (_server.Views.Count > 0)
             {
-                try { _systemReadings = _system.Sample(cores: AnyScreenNeeds("cpu.core"), drives: AnyScreenNeeds("drive."), extras: AnyScreenNeeds("net.ping"), gpuMemory: AnyScreenNeeds("gpu.vram") || AnyScreenNeeds("gpu.mem"), gpuEngines: AnyScreenNeeds("gpu.eng")); }
+                try
+                {
+                    var readings = _system.Sample(cores: AnyScreenNeeds("cpu.core"), drives: AnyScreenNeeds("drive."),
+                        extras: AnyScreenNeeds("net.ping"), gpuMemory: AnyScreenNeeds("gpu.vram") || AnyScreenNeeds("gpu.mem"),
+                        gpuEngines: AnyScreenNeeds("gpu.eng"));
+                    _systemSample = new SystemSample(readings, _system.PhysicalDisks);
+                }
                 catch (Exception error) when (error is not OperationCanceledException) { }
-                if (_features.Enabled(PanelFeatures.Apps) && _server.Views.Any(view => NeededForView(view) is not { } needed || needed.Contains("@apps")) && ++_appTick % 2 == 0)
+                if (_features.Enabled(PanelFeatures.Apps) && _server.Views.Any(view => NeededForView(view) is not { } needed || needed.Contains("@apps") || needed.Contains(PanelFeed.AppsDetails) || needed.Contains("@log")) && ++_appTick % 2 == 0)
                     PublishApps();
             }
             try { await Task.Delay(1000, cancellation); }
@@ -537,7 +556,7 @@ internal sealed class PhonePanelHub : IDisposable
             foreach (var other in group.Where(device => device != primary))
                 _tracks[other.Serial].Provisioned = false;
             var track = _tracks[primary.Serial];
-            if (track.Busy || _paused) continue; // a paused phone is left asleep
+            if (track.Busy || _paused || _preferences.DisabledPhones.Contains(group.Key)) continue;
             if (!track.Provisioned)
                 work.Add(Guarded(track, () => ProvisionAsync(primary, track, cancellation)));
             else if (NeedsRelaunch(primary.Serial, track))
@@ -554,13 +573,14 @@ internal sealed class PhonePanelHub : IDisposable
         if (work.Count > 0) await Task.WhenAll(work);
         var waiting = devices.Count(device => device.State == "unauthorized");
         var panels = Panels;
-        var showing = panels.Count(panel => panel.Showing);
+        var showing = panels.Count(panel => panel.Enabled && panel.Showing);
+        var enabled = panels.Count(panel => panel.Enabled);
         Status = (panels.Count, waiting) switch
         {
             (0, _) => "No phones connected. Connect a phone with USB debugging on, or add one over Wi-Fi.",
             (_, > 0) => "Allow USB debugging on the phone screen to continue.",
             _ when _paused => "Phones paused while the PC is idle. They wake when you use the PC.",
-            _ => $"{showing} of {panels.Count} phone{(panels.Count == 1 ? "" : "s")} showing the panel.",
+            _ => $"{showing} of {enabled} enabled phone{(enabled == 1 ? "" : "s")} showing the panel.",
         };
         AnnouncePhones(panels);
         // Listeners compare what they show, so raising on every poll is cheap and never misses a change.
@@ -600,14 +620,19 @@ internal sealed class PhonePanelHub : IDisposable
 
     private async Task Guarded(DeviceTrack track, Func<Task> action)
     {
+        await track.OperationGate.WaitAsync();
         track.Busy = true;
-        await _adbGate.WaitAsync();
-        try { await action(); }
-        catch (OperationCanceledException) { }
+        try
+        {
+            await _adbGate.WaitAsync();
+            try { await action(); }
+            catch (OperationCanceledException) { }
+            finally { _adbGate.Release(); }
+        }
         finally
         {
-            _adbGate.Release();
             track.Busy = false;
+            track.OperationGate.Release();
         }
     }
 
@@ -642,6 +667,7 @@ internal sealed class PhonePanelHub : IDisposable
 
     private async Task LaunchAsync(AdbDevice device, DeviceTrack track, CancellationToken cancellation)
     {
+        if (_preferences.DisabledPhones.Contains(track.Identity ?? device.Serial)) return;
         var serial = device.Serial;
         track.LastLaunch = DateTimeOffset.Now;
         var port = _server.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -651,6 +677,7 @@ internal sealed class PhonePanelHub : IDisposable
             Note(track, $"Couldn't open the stream to the phone: {reverse.Message}");
             return;
         }
+        if (_preferences.DisabledPhones.Contains(track.Identity ?? serial)) return;
         await _adb.RunAsync(serial, cancellation, "shell", "input", "keyevent", "KEYCODE_WAKEUP");
         var start = await _adb.RunAsync(serial, cancellation, "shell", "am", "start", "-n", Activity,
             "--es", "rigbeat.serial", serial, "--ei", "rigbeat.port", port);
@@ -686,9 +713,42 @@ internal sealed class PhonePanelHub : IDisposable
 
     // ---- Actions from the window and tray ---------------------------------------------------
 
-    public Task RelaunchAllAsync() => ForEachReady(Panels, (device, track, token) => LaunchAsync(device, track, token));
+    public Task RelaunchAllAsync() => ForEachReady(Panels.Where(panel => panel.Enabled), (device, track, token) => LaunchAsync(device, track, token));
 
-    public Task RelaunchAsync(PhonePanel panel) => ForEachReady([panel], (device, track, token) => LaunchAsync(device, track, token));
+    public Task RelaunchAsync(PhonePanel panel) => panel.Enabled
+        ? ForEachReady([panel], (device, track, token) => LaunchAsync(device, track, token))
+        : Task.CompletedTask;
+
+    public async Task SetPhoneEnabledAsync(PhonePanel panel, bool enabled)
+    {
+        if (panel.Enabled == enabled) return;
+        _notes.TryRemove(panel.Identity, out _);
+        _preferences = _preferences with
+        {
+            DisabledPhones = enabled
+                ? _preferences.DisabledPhones.Where(id => id != panel.Identity).ToArray()
+                : [.. _preferences.DisabledPhones.Append(panel.Identity).Distinct()],
+        };
+        if (!_preferences.Save()) SetNote(panel, "The phone setting could not be saved. It may reset when CPUSTATS restarts.");
+        RaiseChanged();
+
+        if (enabled)
+        {
+            await ForEachReady([panel], async (device, track, token) =>
+            {
+                track.Provisioned = false;
+                await ProvisionAsync(device, track, token);
+            });
+        }
+        else
+        {
+            await ForEachReady([panel], async (device, _, token) =>
+            {
+                var result = await _adb.RunAsync(device.Serial, token, "shell", "am", "force-stop", Package);
+                if (!result.Ok) SetNote(panel, $"Couldn't close the panel: {result.Message}");
+            });
+        }
+    }
 
     public void Identify(PhonePanel panel) => _server.SendTo(panel.Serials, PanelFeed.Command("identify"));
 
@@ -793,7 +853,8 @@ internal sealed class PhonePanelHub : IDisposable
         var token = _shutdown.Token;
         foreach (var panel in panels)
         {
-            var device = _devices.FirstOrDefault(device => device.Ready && panel.Serials.Contains(device.Serial));
+            var device = _devices.Where(device => device.Ready && panel.Serials.Contains(device.Serial))
+                .OrderBy(device => device.Wireless).FirstOrDefault();
             if (device is null || !_tracks.TryGetValue(device.Serial, out var track)) continue;
             await Guarded(track, () => action(device, track, token));
         }
@@ -833,6 +894,7 @@ internal sealed class PhonePanelHub : IDisposable
 
     private sealed class DeviceTrack
     {
+        public readonly SemaphoreSlim OperationGate = new(1, 1);
         public volatile string? Identity;
         public volatile bool Provisioned, Busy;
         public DateTimeOffset LastLaunch = DateTimeOffset.MinValue;
@@ -849,6 +911,7 @@ internal sealed record PhonePreferences
     public static string Location => FilePath;
 
     public string[] WifiEndpoints { get; init; } = [];
+    public string[] DisabledPhones { get; init; } = [];
     public string[] DisabledFeatures { get; init; } = [];
     /// <summary>Brightness (0.05–1) by phone identity.</summary>
     public Dictionary<string, double> Brightness { get; init; } = [];
@@ -875,6 +938,7 @@ internal sealed record PhonePreferences
                 return new()
                 {
                     WifiEndpoints = saved.WifiEndpoints?.Where(Adb.IsEndpoint).Distinct().ToArray() ?? [],
+                    DisabledPhones = saved.DisabledPhones?.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct().ToArray() ?? [],
                     DisabledFeatures = saved.DisabledFeatures?.Distinct().ToArray() ?? [],
                     Brightness = saved.Brightness?.Where(pair => pair.Value is >= 0.05 and <= 1).ToDictionary(pair => pair.Key, pair => pair.Value) ?? [],
                     DefaultBrightness = saved.DefaultBrightness is >= 0.05 and <= 1 ? saved.DefaultBrightness : null,

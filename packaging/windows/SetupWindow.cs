@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -17,23 +18,30 @@ internal sealed class SetupWindow : Form
     private readonly string _package;
     private readonly Label _title = new Label();
     private readonly Label _status = new Label();
+    private readonly Label _percent = new Label();
+    private readonly Label _hint = new Label();
+    private readonly Label _support = new Label();
     private readonly SetupProgress _progress = new SetupProgress();
-    private readonly CheckBox _details = new CheckBox { Text = "Show details", AutoSize = true };
-    private readonly SetupLog _log = new SetupLog { Visible = false };
+    private readonly Button _details = new Button { Text = "⌄  Details", FlatStyle = FlatStyle.Flat };
+    private readonly Panel _detailsCard = new Panel { Visible = false };
+    private readonly SetupLog _log = new SetupLog();
     private readonly Button _primary = new Button();
     private readonly Button _secondary = new Button();
     private readonly Button _close = new Button { Text = "Close" };
-    private readonly Panel _header = new Panel { Dock = DockStyle.Top, Height = 75 };
+    private readonly Panel _header = new Panel { Dock = DockStyle.Top, Height = 120 };
     private readonly Label _brand = new Label();
     private readonly Label _release = new Label();
     private readonly FlowLayoutPanel _buttons = new FlowLayoutPanel
     {
-        Dock = DockStyle.Bottom, Height = 53, Padding = new Padding(15, 8, 17, 6),
+        Dock = DockStyle.Bottom, Height = 62, Padding = new Padding(20, 10, 25, 8),
         FlowDirection = FlowDirection.RightToLeft
     };
     private Action _primaryAction;
     private Action _secondaryAction;
-    private bool _busy, _filesInUse, _finished;
+    private bool _busy, _filesInUse, _finished, _detailsExpanded = true, _removing;
+    private int _stage;
+    private Color _cardBorder;
+    private Color _headerEnd;
     private volatile bool _cancel;
     private int _total, _position, _increment, _direction = 1;
     public int ExitCode { get; private set; }
@@ -46,34 +54,58 @@ internal sealed class SetupWindow : Form
         Icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(570, 440);
-        MinimumSize = new Size(540, 410);
+        ClientSize = new Size(700, 640);
+        MinimumSize = new Size(590, 580);
         Font = new Font("Segoe UI", 10);
-        var mark = new PictureBox { Location = new Point(22, 14), Size = new Size(48, 48), SizeMode = PictureBoxSizeMode.Zoom, Image = Icon.ToBitmap() };
+        var mark = new PictureBox { Location = new Point(26, 24), Size = new Size(68, 68), SizeMode = PictureBoxSizeMode.Zoom, Image = Icon.ToBitmap() };
         _brand.Text = "CPUSTATS Setup";
-        _brand.Location = new Point(84, 12);
+        _brand.Location = new Point(112, 26);
         _brand.AutoSize = true;
-        _brand.Font = new Font(Font, FontStyle.Bold);
+        _brand.Font = new Font("Segoe UI", 20, FontStyle.Bold);
+        _brand.BackColor = Color.Transparent;
         _release.Text = "Version " + new Version(version).ToString(3);
-        _release.Location = new Point(84, 36);
+        _release.Location = new Point(113, 68);
+        _release.Padding = new Padding(9, 4, 9, 4);
         _release.AutoSize = true;
+        _release.SizeChanged += delegate { SetRoundedRegion(_release, 14); };
         _header.Controls.AddRange(new Control[] { mark, _brand, _release });
+        _header.Paint += delegate(object sender, PaintEventArgs e)
+        {
+            using (var wash = new LinearGradientBrush(_header.ClientRectangle, _header.BackColor, _headerEnd, 0f))
+                e.Graphics.FillRectangle(wash, _header.ClientRectangle);
+        };
 
-        _title.SetBounds(24, 94, 510, 31);
-        _title.Font = new Font("Segoe UI", 15, FontStyle.Bold);
-        _status.SetBounds(25, 133, 518, 58);
-        _progress.SetBounds(25, 197, 520, 12);
-        _details.SetBounds(25, 219, 160, 25);
-        _log.SetBounds(25, 250, 520, 126);
-        foreach (Control control in new Control[] { _title, _status, _progress, _log })
-            control.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-        _log.Anchor |= AnchorStyles.Bottom;
-        _details.CheckedChanged += delegate { _log.Visible = _details.Checked; };
+        _title.Font = new Font("Segoe UI", 18, FontStyle.Bold);
+        _status.Font = new Font("Segoe UI", 11);
+        _percent.Font = new Font("Segoe UI", 11, FontStyle.Bold);
+        _percent.TextAlign = ContentAlignment.MiddleRight;
+        _percent.AccessibleName = "Installation percentage";
+        _hint.Font = new Font("Segoe UI", 10);
+        _support.Font = new Font("Segoe UI", 9);
+        _support.Text = "Please keep Setup open while Windows applies changes.";
+        _details.FlatAppearance.BorderSize = 0;
+        _details.Font = new Font("Segoe UI", 11);
+        _details.TextAlign = ContentAlignment.MiddleLeft;
+        _details.Cursor = Cursors.Hand;
+        _details.AccessibleName = "Toggle installation details";
+        _details.Click += delegate { SetDetailsExpanded(!_detailsExpanded); };
+        _detailsCard.Controls.AddRange(new Control[] { _details, _log });
+        _detailsCard.Paint += delegate(object sender, PaintEventArgs e)
+        {
+            using (var outline = RoundedOutline(_detailsCard.ClientRectangle, 12))
+            using (var pen = new Pen(_cardBorder))
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                e.Graphics.DrawPath(pen, outline);
+            }
+        };
+        _detailsCard.SizeChanged += delegate { SetRoundedRegion(_detailsCard, 12); };
+        Resize += delegate { LayoutContent(); };
 
         foreach (Button button in new[] { _close, _primary, _secondary })
         {
             button.AutoSize = true;
-            button.MinimumSize = new Size(85, 30);
+            button.MinimumSize = new Size(96, 36);
             button.FlatStyle = FlatStyle.Flat;
             _buttons.Controls.Add(button);
         }
@@ -81,9 +113,58 @@ internal sealed class SetupWindow : Form
         _secondary.Click += delegate { if (_secondaryAction != null) _secondaryAction(); };
         _close.Click += delegate { Close(); };
         CancelButton = _close;
-        Controls.AddRange(new Control[] { _header, _title, _status, _progress, _details, _log, _buttons });
+        Controls.AddRange(new Control[] { _header, _title, _status, _progress, _percent, _hint, _support, _detailsCard, _buttons });
+        LayoutContent();
         ApplyTheme();
         ShowWelcome();
+    }
+
+    private void LayoutContent()
+    {
+        int inset = 26;
+        int contentWidth = Math.Max(100, ClientSize.Width - inset * 2);
+        _title.SetBounds(inset, 145, contentWidth, 42);
+        _status.SetBounds(inset, 193, contentWidth, 42);
+        _progress.SetBounds(inset, 247, Math.Max(80, contentWidth - 62), 14);
+        _percent.SetBounds(ClientSize.Width - inset - 56, 235, 56, 36);
+        _hint.SetBounds(inset, 282, contentWidth, 28);
+        _support.SetBounds(inset, 312, contentWidth, 22);
+        _detailsCard.SetBounds(inset, 337, contentWidth,
+            _detailsExpanded ? Math.Max(66, ClientSize.Height - _buttons.Height - 357) : 54);
+        _details.SetBounds(14, 10, Math.Max(60, contentWidth - 28), 32);
+        _log.SetBounds(12, 52, Math.Max(60, contentWidth - 24), Math.Max(20, _detailsCard.Height - 64));
+    }
+
+    private void SetDetailsExpanded(bool expanded)
+    {
+        _detailsExpanded = expanded;
+        _details.Text = expanded ? "⌄  Details" : "›  Details";
+        _log.Visible = expanded;
+        LayoutContent();
+    }
+
+    private static GraphicsPath RoundedOutline(Rectangle bounds, int radius)
+    {
+        var path = new GraphicsPath();
+        int diameter = Math.Min(radius * 2, Math.Min(bounds.Width, bounds.Height));
+        var edge = new Rectangle(bounds.X, bounds.Y, Math.Max(1, bounds.Width - 1), Math.Max(1, bounds.Height - 1));
+        path.AddArc(edge.Left, edge.Top, diameter, diameter, 180, 90);
+        path.AddArc(edge.Right - diameter, edge.Top, diameter, diameter, 270, 90);
+        path.AddArc(edge.Right - diameter, edge.Bottom - diameter, diameter, diameter, 0, 90);
+        path.AddArc(edge.Left, edge.Bottom - diameter, diameter, diameter, 90, 90);
+        path.CloseFigure();
+        return path;
+    }
+
+    private static void SetRoundedRegion(Control control, int radius)
+    {
+        if (control.Width <= 0 || control.Height <= 0) return;
+        using (var path = RoundedOutline(control.ClientRectangle, radius))
+        {
+            Region old = control.Region;
+            control.Region = new Region(path);
+            if (old != null) old.Dispose();
+        }
     }
 
     private void ApplyTheme()
@@ -94,9 +175,18 @@ internal sealed class SetupWindow : Form
         _header.BackColor = theme.Header;
         _brand.ForeColor = theme.HeaderText;
         _release.ForeColor = theme.HeaderAccent;
+        _release.BackColor = theme.Badge;
+        _headerEnd = theme.HeaderEnd;
+        _header.Invalidate();
         _buttons.BackColor = theme.Panel;
-        _details.FlatStyle = FlatStyle.Flat;
-        _details.FlatAppearance.CheckedBackColor = theme.Track;
+        _status.ForeColor = _hint.ForeColor = theme.Thumb;
+        _support.ForeColor = theme.Thumb;
+        _percent.ForeColor = theme.Text;
+        _detailsCard.BackColor = theme.Panel;
+        _details.BackColor = theme.Panel;
+        _details.ForeColor = theme.Text;
+        _cardBorder = theme.Track;
+        _detailsCard.Invalidate();
         foreach (Button button in new[] { _close, _primary, _secondary })
         {
             bool primary = button == _primary;
@@ -133,8 +223,7 @@ internal sealed class SetupWindow : Form
 
     private void ShowWelcome()
     {
-        _progress.Visible = false;
-        _details.Visible = false;
+        _progress.Visible = _percent.Visible = _hint.Visible = _support.Visible = _detailsCard.Visible = false;
         bool installed = WindowsInstaller.Installed;
         bool upgrade = !installed && WindowsInstaller.HasRelatedProduct;
         _title.Text = installed ? "Maintain CPUSTATS" : upgrade ? "Update CPUSTATS" : "Install CPUSTATS";
@@ -185,12 +274,18 @@ internal sealed class SetupWindow : Form
     private async void Run(string operation, bool remove)
     {
         _cancel = _filesInUse = false;
+        _removing = remove;
+        _stage = 0;
         _busy = true;
-        _title.Text = remove ? "Removing CPUSTATS" : "Applying changes";
+        _title.Text = remove ? "Removing CPUSTATS" : operation.Contains("REINSTALL") ? "Repairing CPUSTATS" :
+            WindowsInstaller.HasRelatedProduct ? "Updating CPUSTATS" : "Installing CPUSTATS";
         _status.Text = "Preparing Windows Installer…";
+        _hint.Text = "Preparing the installation";
+        _percent.Text = "0%";
         _progress.Value = 0;
         _progress.Marquee = true;
-        _progress.Visible = _details.Visible = true;
+        _progress.Visible = _percent.Visible = _hint.Visible = _support.Visible = _detailsCard.Visible = true;
+        SetDetailsExpanded(true);
         _log.Clear();
         AppendLog("Starting Windows Installer.");
         _close.Text = "Cancel";
@@ -208,9 +303,11 @@ internal sealed class SetupWindow : Form
         {
             _finished = true;
             _progress.Value = 100;
+            _percent.Text = "100%";
             _title.Text = remove ? "CPUSTATS removed" : "Setup complete";
             _status.Text = result == 3010 ? "Restart Windows to finish applying the changes."
                 : remove ? "CPUSTATS has been removed from this computer." : "CPUSTATS is ready to open.";
+            _hint.Text = "All changes are complete.";
             AppendLog(_status.Text);
             SetActions(remove ? null : "Finish and start", () =>
             {
@@ -224,7 +321,8 @@ internal sealed class SetupWindow : Form
             _status.Text = _filesInUse ? "Close the apps using CPUSTATS files, then select Retry."
                 : _cancel ? "You can retry the operation or close Setup."
                 : "Windows Installer returned code " + result + ". See the details below.";
-            _details.Checked = true;
+            _hint.Text = "Installation stopped. Review the details below.";
+            SetDetailsExpanded(true);
             SetActions("Retry", () => CheckApps(operation, remove), null, null);
         }
     }
@@ -258,7 +356,13 @@ internal sealed class SetupWindow : Form
             BeginInvoke((Action)(() =>
             {
                 AppendLog(text);
-                if (kind == 8) _status.Text = text;
+                if (kind == 8)
+                {
+                    int stage = _removing ? 0 : StageFor(text);
+                    if (stage > _stage) _stage = stage;
+                    _status.Text = text + (_stage > 0 ? "  (Step " + _stage + " of 7)" : "");
+                    _hint.Text = "Applying changes • " + text;
+                }
             }));
         }
         if (kind == 6 || kind == 7) return 2;
@@ -294,6 +398,7 @@ internal sealed class SetupWindow : Form
         {
             _progress.Marquee = false;
             _progress.Value = value;
+            _percent.Text = value + "%";
         }));
     }
 
@@ -311,6 +416,19 @@ internal sealed class SetupWindow : Form
         if (label.Length != 0) return label;
         if (name.StartsWith("Wix4", StringComparison.Ordinal)) return "";
         return Regex.Replace(name, @"(?<=[a-z])(?=[A-Z])", " ");
+    }
+
+    private static int StageFor(string action)
+    {
+        string text = action.ToLowerInvariant();
+        if (text.Contains("stopping services")) return 1;
+        if (text.Contains("copying new files")) return 2;
+        if (text.Contains("preparing hardware sensor driver")) return 3;
+        if (text.Contains("creating shortcuts")) return 4;
+        if (text.Contains("writing system registry values")) return 5;
+        if (text.Contains("installing new services")) return 6;
+        if (text.Contains("starting services")) return 7;
+        return 0;
     }
 
     private void SetActions(string primary, Action primaryAction, string secondary, Action secondaryAction)

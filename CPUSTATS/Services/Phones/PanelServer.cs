@@ -22,6 +22,7 @@ internal sealed class PanelServer : IDisposable
     private TcpListener? _listener;
     private string _layout;
     private string? _lastApps;
+    private string? _lastAppsDetail;
     private readonly Queue<string> _logs = new();
     private readonly Dictionary<string, string> _lastValues = [];
     private string? _lastGame;
@@ -45,7 +46,7 @@ internal sealed class PanelServer : IDisposable
     public event Action<int, string>? ViewChanged;
 
     /// <summary>
-    /// The value ids, plus <c>@log</c> and <c>@apps</c>, a view needs. Null means everything. Set by the host once it
+    /// The value ids and stream keys a view needs. Null means everything. Set by the host once it
     /// knows its layout; panels are only sent what the screen they show uses.
     /// </summary>
     public Func<string, IReadOnlySet<string>?> NeededFor { get; set; } = _ => null;
@@ -138,11 +139,23 @@ internal sealed class PanelServer : IDisposable
         BroadcastWhere(line, "@log");
     }
 
-    /// <summary>Sends the busiest applications and keeps them for panels that connect later.</summary>
-    public void PublishApps(string line)
+    /// <summary>Keeps the latest rankings and sends each panel the list sized for its screen.</summary>
+    public void PublishApps(string summary, string detail)
     {
-        lock (_gate) _lastApps = line;
-        BroadcastWhere(line, "@apps");
+        lock (_gate)
+        {
+            _lastApps = summary;
+            _lastAppsDetail = detail;
+            foreach (var client in _clients.Values) SendAppRanking(client);
+        }
+    }
+
+    private void SendAppRanking(Client client)
+    {
+        var view = client.Info.View;
+        var ranking = view == PanelFeed.AppsView && Wants(view, PanelFeed.AppsDetails) ? _lastAppsDetail
+            : Wants(view, "@apps") ? _lastApps : null;
+        if (ranking is not null) client.Enqueue(ranking);
     }
 
     private void BroadcastWhere(string line, string key)
@@ -196,7 +209,7 @@ internal sealed class PanelServer : IDisposable
             client.Enqueue(_layout);
             foreach (var log in _logs) client.Enqueue(log);
             if (_lastValues.TryGetValue("home", out var values) || _lastValues.TryGetValue("*", out values)) client.Enqueue(values);
-            if (_lastApps is not null) client.Enqueue(_lastApps);
+            SendAppRanking(client);
             if (_lastGame is not null) client.Enqueue(_lastGame);
             _clients.Add(client.Id, client);
         }
@@ -268,7 +281,7 @@ internal sealed class PanelServer : IDisposable
         lock (_gate)
         {
             if (Wants(view, "@log")) foreach (var log in _logs) client.Enqueue(log);
-            if (_lastApps is not null && Wants(view, "@apps")) client.Enqueue(_lastApps);
+            SendAppRanking(client);
         }
         ViewChanged?.Invoke(client.Id, view);
     }
