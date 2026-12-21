@@ -165,6 +165,26 @@
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
   </Style>
+  <Style Selector="Button.theme-segment">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+    <Setter Property="Height" Value="34"/>
+    <Setter Property="MinHeight" Value="34"/>
+    <Setter Property="Padding" Value="4,0"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="1"/>
+  </Style>
+  <Style Selector="Button.theme-segment.selected">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
+  </Style>
+  <Style Selector="Button.theme-segment.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
+  </Style>
   <Style Selector="Button.theme-quick.selected">
     <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>

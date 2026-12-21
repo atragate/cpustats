@@ -45,7 +45,7 @@ must contain `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, and the matching
 `NOTICE.txt` from the same Android SDK Platform-Tools package.
 
 ```sh
-version=1.2.14 # match CPUSTATS/CPUSTATS.csproj
+version=1.2.15 # match CPUSTATS/CPUSTATS.csproj
 dotnet publish CPUSTATS/CPUSTATS.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o work/installer-linux
 sh packaging/linux/build-deb.sh "$version" work/installer-linux/CPUSTATS "work/cpustats_${version}_amd64.deb"
 ```

@@ -38,7 +38,7 @@ Published packages are on the [Releases page](https://github.com/atragate/cpusta
 ### Windows installers
 
 1. Run the Windows Setup executable or the MSI package and approve the administrator prompt. Both install CPUSTATS, its sensor service, and the hardware sensor driver.
-   Both show the [license, privacy, and usage notice](packaging/windows/INSTALL-NOTICE.txt) before installation and install a copy with the app.
+   Both show the [license, privacy, and usage notice](packaging/windows/INSTALL-NOTICE.txt) before installation and install a copy with the app. The MSI also offers a desktop shortcut and starting CPUSTATS when it finishes.
 2. Open **CPUSTATS** from the Start menu. The desktop app runs with your regular permissions.
 3. Use the sidebar, or the compact navigation in a narrow window, to open **Overview**, **Case display**, **Rigbeat**, and **Help**. Press F1 for Help; use the icons at the top right to change the theme.
 

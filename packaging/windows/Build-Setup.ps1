@@ -20,9 +20,45 @@ $noticeText = Join-Path $assets 'INSTALL-NOTICE.txt'
 $notice = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'INSTALL-NOTICE.txt') -Raw).TrimEnd() +
     "`r`n`r`n" + (Get-Content -LiteralPath (Join-Path $source 'LICENSE') -Raw).TrimEnd()
 Set-Content -LiteralPath $noticeText -Value $notice -Encoding ascii
-$rtfBody = $notice.Replace('\', '\\').Replace('{', '\{').Replace('}', '\}').Replace("`r`n", "`n").Replace("`n", "\par`n")
-$rtf = '{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\fs20 ' + $rtfBody + '}'
-Set-Content -LiteralPath (Join-Path $assets 'INSTALL-NOTICE.rtf') -Value $rtf -Encoding ascii
+# The MSI license page shows a formatted version of the same text: reflowed paragraphs with headings.
+# Windows Installer cannot open links from that box, so the dialog offers real links beside it.
+function ConvertTo-Rtf([string]$Text) {
+    function Esc([string]$t) {
+        $sb = New-Object Text.StringBuilder
+        foreach ($ch in $t.ToCharArray()) {
+            if ($ch -eq '\' -or $ch -eq '{' -or $ch -eq '}') { [void]$sb.Append('\').Append($ch) }
+            elseif ([int]$ch -gt 126) { [void]$sb.Append('\u' + [int]$ch + '?') }
+            else { [void]$sb.Append($ch) }
+        }
+        $sb.ToString()
+    }
+    $text = $Text
+    $paragraphs = ($text -replace "`r`n", "`n") -split "`n\s*`n" | Where-Object { $_.Trim() }
+    $out = New-Object Text.StringBuilder
+    [void]$out.Append('{\rtf1\ansi\deff0{\fonttbl{\f0\fswiss Segoe UI;}}{\colortbl;\red21\green37\blue34;\red11\green112\blue86;\red86\green104\blue99;}\viewkind4\uc1 ')
+    $first = $true; $license = $false
+    foreach ($paragraph in $paragraphs) {
+        $lines = @($paragraph.Trim() -split "`n" | ForEach-Object { $_.Trim() })
+        if ($first) {
+            [void]$out.Append('\pard\sa200\cf1\b\fs30 ' + (Esc ($lines -join ' ')) + '\b0\par'); $first = $false; continue
+        }
+        # A short first line without a full stop is a section heading, even when its text follows directly.
+        if ((-not $license) -and $lines[0].Length -lt 50 -and -not $lines[0].EndsWith('.')) {
+            if ($lines[0] -eq 'CPUSTATS MIT License') { $license = $true }
+            [void]$out.Append('\pard\sb200\sa80\keepn\cf2\b\fs23 ' + (Esc $lines[0]) + '\b0\par')
+            $lines = @($lines | Select-Object -Skip 1)
+            if (-not $lines) { continue }
+        }
+        $flow = Esc (($lines -join ' ').Replace('the SDK terms are at https://developer.android.com/studio/terms', 'the SDK terms are linked below this box'))
+        if ($license) { [void]$out.Append('\pard\sa100\sl264\slmult1\cf3\fs18 ' + $flow + '\par') }
+        else { [void]$out.Append('\pard\sa120\sl276\slmult1\cf1\fs20 ' + $flow + '\par') }
+    }
+    [void]$out.Append('}')
+    $out.ToString()
+}
+Set-Content -LiteralPath (Join-Path $assets 'INSTALL-NOTICE.rtf') -Value (ConvertTo-Rtf $notice) -Encoding ascii
+
+& (Join-Path $PSScriptRoot 'New-InstallerArt.ps1') -Output $assets -Brand (Join-Path $source 'CPUSTATS/Assets/Brand')
 
 $phoneAssets = Join-Path $assets 'phone'
 $toolAssets = Join-Path $assets 'platform-tools'
@@ -61,7 +97,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not publish CPUSTATS.' }
 Copy-Item -LiteralPath (Join-Path $publish 'CPUSTATS.exe') -Destination (Join-Path $assets 'CPUSTATS.SensorService.exe')
 
 $msi = Join-Path $assets 'CPUSTATS.msi'
-& $wixExe build -arch x64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext -d "Version=$Version" -d "SourceRoot=$source" -d "PublishDir=$publish" -d "ArtDir=$assets" -o $msi "$PSScriptRoot/CPUSTATS.wxs"
+& $wixExe build -arch x64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext -d "Version=$Version" -d "SourceRoot=$source" -d "PublishDir=$publish" -d "ArtDir=$assets" -o $msi "$PSScriptRoot/CPUSTATS.wxs" "$PSScriptRoot/UI.wxs"
 if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows Installer package.' }
 
 $versionSource = Join-Path $assets 'Version.cs'

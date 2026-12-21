@@ -122,6 +122,7 @@ public sealed partial class MainWindow : Window
         ShellGrid.ColumnDefinitions = new ColumnDefinitions(wide ? "300,*" : "0,*");
         Sidebar.IsVisible = wide;
         CompactNavigation.IsVisible = !wide;
+        CompactTheme.IsVisible = !wide;
 
         bool wifiInline = width >= 960;
         WifiFields.ColumnDefinitions = new ColumnDefinitions(wifiInline ? "2*,2*,1.6*,Auto" : "*");
@@ -216,6 +217,9 @@ public sealed partial class MainWindow : Window
         ThemeSystemButton.Classes.Set("selected", _selectedTheme == AppTheme.System);
         ThemeLightButton.Classes.Set("selected", _selectedTheme == AppTheme.Light);
         ThemeDarkButton.Classes.Set("selected", _selectedTheme == AppTheme.Dark);
+        SideThemeSystem.Classes.Set("selected", _selectedTheme == AppTheme.System);
+        SideThemeLight.Classes.Set("selected", _selectedTheme == AppTheme.Light);
+        SideThemeDark.Classes.Set("selected", _selectedTheme == AppTheme.Dark);
     }
 
     private void Preferences_SelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdatePreferences();

@@ -1,0 +1,173 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Branded Windows Installer dialogs for CPUSTATS. Stock WiX dialogs are reused for progress, errors,
+       files in use and maintenance so they pick up the same fonts and artwork. -->
+  <Fragment>
+    <UI Id="CpustatsUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Segoe UI" Size="9" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Segoe UI Semibold" Size="14" Red="21" Green="37" Blue="34" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Segoe UI Semibold" Size="11" Red="21" Green="37" Blue="34" />
+      <TextStyle Id="WixUI_Font_Emphasized" FaceName="Segoe UI Semibold" Size="9" />
+      <TextStyle Id="CpuHeadline" FaceName="Segoe UI Semibold" Size="18" Red="21" Green="37" Blue="34" />
+      <TextStyle Id="CpuMuted" FaceName="Segoe UI" Size="9" Red="86" Green="104" Blue="99" />
+      <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+      <Property Id="LAUNCHAPP" Value="1" />
+
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+      <DialogRef Id="MaintenanceWelcomeDlg" />
+      <DialogRef Id="MaintenanceTypeDlg" />
+      <DialogRef Id="VerifyReadyDlg" />
+      <DialogRef Id="CancelDlg" />
+      <DialogRef Id="WaitForCostingDlg" />
+      <DialogRef Id="OutOfDiskDlg" />
+      <DialogRef Id="OutOfRbDiskDlg" />
+
+      <!-- Welcome -->
+      <Dialog Id="CpuWelcomeDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Backdrop" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="Title" Type="Text" X="135" Y="22" Width="220" Height="40" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\CpuHeadline}Welcome to CPUSTATS" />
+        </Control>
+        <Control Id="Intro" Type="Text" X="135" Y="72" Width="220" Height="64" Transparent="yes" NoPrefix="yes">
+          <Text Value="Live CPU, GPU, memory and sensor readings on your desktop, tray and Android phone. Setup adds the app, its sensor service and the Rigbeat phone panel." />
+        </Control>
+        <Control Id="Detail" Type="Text" X="135" Y="144" Width="220" Height="50" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\CpuMuted}Version [ProductVersion]. Windows will ask for administrator approval before files are installed." />
+        </Control>
+        <Control Id="Bottom" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next &gt;">
+          <Publish Property="DESKTOPSHORTCUT" Value="1" Condition="NOT DESKTOPSHORTCUT" Order="1" />
+          <Publish Event="NewDialog" Value="CpuLicenseDlg" Order="2" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- License and notice -->
+      <Dialog Id="CpuLicenseDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="20" Y="9" Width="300" Height="15" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\WixUI_Font_Title}Terms and notices" />
+        </Control>
+        <Control Id="Description" Type="Text" X="20" Y="25" Width="300" Height="15" Transparent="yes" NoPrefix="yes">
+          <Text Value="What CPUSTATS installs, what it connects to, and the MIT License." />
+        </Control>
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Notice" Type="ScrollableText" X="20" Y="54" Width="330" Height="118" Sunken="yes" TabSkip="no">
+          <Text SourceFile="!(wix.WixUILicenseRtf)" />
+        </Control>
+        <Control Id="LinksLabel" Type="Text" X="20" Y="178" Width="60" Height="12" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\CpuMuted}Read online:" />
+        </Control>
+        <Control Id="LinkSource" Type="Hyperlink" X="80" Y="178" Width="90" Height="12" Transparent="yes">
+          <Text Value="&lt;a href=&quot;https://github.com/atragate/cpustats&quot;&gt;Source on GitHub&lt;/a&gt;" />
+        </Control>
+        <Control Id="LinkLicense" Type="Hyperlink" X="172" Y="178" Width="80" Height="12" Transparent="yes">
+          <Text Value="&lt;a href=&quot;https://opensource.org/license/mit&quot;&gt;MIT License&lt;/a&gt;" />
+        </Control>
+        <Control Id="LinkAndroid" Type="Hyperlink" X="254" Y="178" Width="96" Height="12" Transparent="yes">
+          <Text Value="&lt;a href=&quot;https://developer.android.com/studio/terms&quot;&gt;Android SDK terms&lt;/a&gt;" />
+        </Control>
+        <Control Id="Accept" Type="CheckBox" X="20" Y="200" Width="330" Height="18" CheckBoxValue="1" Property="LicenseAccepted" Text="I have read the terms and notices, and I agree to them" />
+        <Control Id="Bottom" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&lt; Back">
+          <Publish Event="NewDialog" Value="CpuWelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Next &gt;" DisableCondition="LicenseAccepted &lt;&gt; &quot;1&quot;" EnableCondition="LicenseAccepted = &quot;1&quot;">
+          <Publish Event="NewDialog" Value="CpuOptionsDlg" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Options, then install -->
+      <Dialog Id="CpuOptionsDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Banner" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="20" Y="9" Width="300" Height="15" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\WixUI_Font_Title}Ready to install" />
+        </Control>
+        <Control Id="Description" Type="Text" X="20" Y="25" Width="300" Height="15" Transparent="yes" NoPrefix="yes">
+          <Text Value="Choose how CPUSTATS fits into your desktop." />
+        </Control>
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="DesktopShortcut" Type="CheckBox" X="20" Y="62" Width="330" Height="18" CheckBoxValue="1" Property="DESKTOPSHORTCUT" Text="Add a CPUSTATS shortcut to the desktop" />
+        <Control Id="DesktopNote" Type="Text" X="36" Y="82" Width="314" Height="12" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\CpuMuted}A Start menu shortcut is always added." />
+        </Control>
+        <Control Id="WhereLabel" Type="Text" X="20" Y="112" Width="330" Height="12" Transparent="yes" NoPrefix="yes">
+          <Text Value="{\WixUI_Font_Emphasized}Installs to" />
+        </Control>
+        <Control Id="Where" Type="Text" X="20" Y="126" Width="330" Height="12" Transparent="yes" NoPrefix="yes">
+          <Text Value="[INSTALLFOLDER]" />
+        </Control>
+        <Control Id="Bottom" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="&lt; Back">
+          <Publish Event="NewDialog" Value="CpuLicenseDlg" />
+        </Control>
+        <Control Id="Install" Type="PushButton" ElevationShield="yes" X="236" Y="243" Width="56" Height="17" Default="yes" Text="Install">
+          <Publish Event="SpawnWaitDialog" Value="WaitForCostingDlg" Condition="CostingComplete = 1" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace &lt;&gt; 1" />
+          <Publish Event="SpawnDialog" Value="OutOfRbDiskDlg" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND (PROMPTROLLBACKCOST=&quot;P&quot; OR NOT PROMPTROLLBACKCOST)" />
+          <Publish Event="EndDialog" Value="Return" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="EnableRollback" Value="False" Condition="OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 0 AND PROMPTROLLBACKCOST=&quot;D&quot;" />
+          <Publish Event="SpawnDialog" Value="OutOfDiskDlg" Condition="(OutOfDiskSpace = 1 AND OutOfNoRbDiskSpace = 1) OR (OutOfDiskSpace = 1 AND PROMPTROLLBACKCOST=&quot;F&quot;)" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="Cancel">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <!-- Finish -->
+      <Dialog Id="CpuExitDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="Backdrop" Type="Bitmap" X="0" Y="0" Width="370" Height="234" TabSkip="no" Text="WixUI_Bmp_Dialog" />
+        <Control Id="TitleInstalled" Type="Text" X="135" Y="22" Width="220" Height="40" Transparent="yes" NoPrefix="yes" HideCondition="REMOVE = &quot;ALL&quot;">
+          <Text Value="{\CpuHeadline}CPUSTATS is ready" />
+        </Control>
+        <Control Id="BodyInstalled" Type="Text" X="135" Y="72" Width="220" Height="52" Transparent="yes" NoPrefix="yes" HideCondition="REMOVE = &quot;ALL&quot;">
+          <Text Value="Setup finished. CPUSTATS will keep running in the notification area, and you can reopen it from the Start menu any time." />
+        </Control>
+        <Control Id="TitleRemoved" Type="Text" X="135" Y="22" Width="220" Height="40" Transparent="yes" NoPrefix="yes" HideCondition="REMOVE &lt;&gt; &quot;ALL&quot;">
+          <Text Value="{\CpuHeadline}CPUSTATS was removed" />
+        </Control>
+        <Control Id="BodyRemoved" Type="Text" X="135" Y="72" Width="220" Height="52" Transparent="yes" NoPrefix="yes" HideCondition="REMOVE &lt;&gt; &quot;ALL&quot;">
+          <Text Value="The app, its sensor service and its shortcuts have been removed from this computer." />
+        </Control>
+        <Control Id="LaunchApp" Type="CheckBox" X="135" Y="152" Width="220" Height="18" CheckBoxValue="1" Property="LAUNCHAPP" Text="Start CPUSTATS now" HideCondition="REMOVE = &quot;ALL&quot; OR Installed" />
+        <Control Id="Bottom" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Disabled="yes" Text="&lt; Back" />
+        <Control Id="Finish" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Cancel="yes" Text="Finish">
+          <Publish Event="DoAction" Value="LaunchCpustats" Order="1" Condition="LAUNCHAPP = &quot;1&quot; AND NOT Installed AND NOT (REMOVE = &quot;ALL&quot;)" />
+          <Publish Event="EndDialog" Value="Return" Order="999" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Disabled="yes" Text="Cancel" />
+      </Dialog>
+
+      <InstallUISequence>
+        <Show Dialog="CpuWelcomeDlg" Before="ProgressDlg" Condition="NOT Installed" />
+        <Show Dialog="MaintenanceWelcomeDlg" Before="ProgressDlg" Condition="Installed AND NOT RESUME AND NOT Preselected AND NOT PATCH" />
+        <Show Dialog="CpuExitDlg" OnExit="success" />
+      </InstallUISequence>
+      <AdminUISequence>
+        <Show Dialog="CpuExitDlg" OnExit="success" />
+      </AdminUISequence>
+
+      <!-- Maintenance flow (run the same package again to repair or remove) -->
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" />
+    </UI>
+
+    <CustomAction Id="LaunchCpustats" DllEntry="WixShellExec" BinaryRef="Wix4UtilCA_X64" Impersonate="yes" Return="ignore" />
+    <Property Id="WixShellExecTarget" Value="[#AppExe]" />
+  </Fragment>
+</Wix>
