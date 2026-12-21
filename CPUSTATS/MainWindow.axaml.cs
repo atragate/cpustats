@@ -21,6 +21,7 @@ public sealed partial class MainWindow : Window
     private readonly Stopwatch _elapsed = Stopwatch.StartNew();
     private static readonly JsonSerializerOptions StatusJson = new() { WriteIndented = true };
     private AppPreferences _preferences = AppPreferences.Load();
+    private AppTheme _selectedTheme = AppTheme.System;
     private TelemetrySnapshot _current = new(null, null, null, null, null);
     private TimeSpan _lastSample = TimeSpan.FromSeconds(-2);
     private TimeSpan _rotationStartedAt;
@@ -46,8 +47,10 @@ public sealed partial class MainWindow : Window
 
     public MainWindow()
     {
+        _selectedTheme = _preferences.Theme;
         ApplyTheme(_preferences.Theme);
         InitializeComponent();
+        UpdateThemeButtons();
         UpdateShellLayout(Width);
         ActualThemeVariantChanged += (_, _) => RefreshBrand();
         RefreshBrand();
@@ -58,12 +61,6 @@ public sealed partial class MainWindow : Window
             return item;
         }).ToArray();
         DisplayMode.SelectedIndex = (int)_preferences.DisplayMode;
-        switch (_preferences.Theme)
-        {
-            case AppTheme.Light: ThemeLight.IsChecked = true; break;
-            case AppTheme.Dark: ThemeDark.IsChecked = true; break;
-            default: ThemeSystem.IsChecked = true; break;
-        }
         Rotation.SelectedIndex = Array.IndexOf(AppPreferences.RotationOptions, _preferences.RotationSeconds);
         UpdateRotationAvailability();
         _settingsReady = true;
@@ -89,7 +86,6 @@ public sealed partial class MainWindow : Window
 
         using var asset = AssetLoader.Open(new Uri($"avares://CPUSTATS/Assets/Brand/cpustats-{variant}.png"));
         var bitmap = new Bitmap(asset);
-        BrandMark.Source = bitmap;
         Icon = new WindowIcon(bitmap);
         _brandBitmap?.Dispose();
         _brandBitmap = bitmap;
@@ -137,10 +133,24 @@ public sealed partial class MainWindow : Window
         Grid.SetRow(WifiCode, wifiInline ? 0 : 2);
         Grid.SetRow(WifiAddButton, wifiInline ? 0 : 3);
         WifiAddButton.HorizontalAlignment = wifiInline ? Avalonia.Layout.HorizontalAlignment.Stretch : Avalonia.Layout.HorizontalAlignment.Left;
+
+        foreach (var cards in new[] { HelpUsb, HelpWifi, HelpDisplay, HelpControls, HelpInstall })
+        {
+            cards.ColumnDefinitions = new ColumnDefinitions(wide ? "*,*" : "*");
+            cards.RowDefinitions = new RowDefinitions(wide ? "Auto" : "Auto,Auto");
+            Grid.SetColumn(cards.Children[1], wide ? 1 : 0);
+            Grid.SetRow(cards.Children[1], wide ? 0 : 1);
+        }
     }
 
     private void Window_KeyDown(object? sender, KeyEventArgs e)
     {
+        if (e.Key == Key.F1)
+        {
+            ShowPage("Help");
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Escape || _currentPage == "Overview" || DisplayMode.IsDropDownOpen
             || Rotation.IsDropDownOpen) return;
         ShowPage("Overview");
@@ -153,16 +163,60 @@ public sealed partial class MainWindow : Window
         OverviewPage.IsVisible = page == "Overview";
         CasePage.IsVisible = page == "Case";
         PhonesPage.IsVisible = page == "Phones";
-        AppearancePage.IsVisible = page == "Appearance";
+        HelpPage.IsVisible = page == "Help";
         foreach (var (button, target) in new[]
         {
-            (NavOverview, "Overview"), (NavCase, "Case"), (NavPhones, "Phones"), (NavAppearance, "Appearance"),
-            (CompactOverview, "Overview"), (CompactCase, "Case"), (CompactPhones, "Phones"), (CompactAppearance, "Appearance")
+            (NavOverview, "Overview"), (NavCase, "Case"), (NavPhones, "Phones"), (NavHelp, "Help"),
+            (CompactOverview, "Overview"), (CompactCase, "Case"), (CompactPhones, "Phones"), (CompactHelp, "Help")
         }) button.Classes.Set("selected", page == target);
         PageScroll.Offset = default;
     }
 
-    private void Theme_Checked(object? sender, RoutedEventArgs e) => UpdatePreferences();
+    private void HelpTopic_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string topic }) ShowHelpTopic(topic);
+    }
+
+    private void PhoneHelp_Click(object? sender, RoutedEventArgs e)
+    {
+        ShowPage("Help");
+        ShowHelpTopic("USB");
+    }
+
+    private void ShowHelpTopic(string topic)
+    {
+        foreach (var (button, cards, target) in new[]
+        {
+            (HelpUsbButton, HelpUsb, "USB"), (HelpWifiButton, HelpWifi, "WiFi"),
+            (HelpDisplayButton, HelpDisplay, "Display"), (HelpControlsButton, HelpControls, "Controls"),
+            (HelpInstallButton, HelpInstall, "Install")
+        })
+        {
+            button.Classes.Set("selected", topic == target);
+            cards.IsVisible = topic == target;
+        }
+        PageScroll.Offset = default;
+    }
+
+    private void ThemeQuick_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string theme }) return;
+        _selectedTheme = theme switch
+        {
+            "Light" => AppTheme.Light,
+            "Dark" => AppTheme.Dark,
+            _ => AppTheme.System
+        };
+        UpdateThemeButtons();
+        UpdatePreferences();
+    }
+
+    private void UpdateThemeButtons()
+    {
+        ThemeSystemButton.Classes.Set("selected", _selectedTheme == AppTheme.System);
+        ThemeLightButton.Classes.Set("selected", _selectedTheme == AppTheme.Light);
+        ThemeDarkButton.Classes.Set("selected", _selectedTheme == AppTheme.Dark);
+    }
 
     private void Preferences_SelectionChanged(object? sender, SelectionChangedEventArgs e) => UpdatePreferences();
 
@@ -170,8 +224,7 @@ public sealed partial class MainWindow : Window
     {
         if (!_settingsReady || DisplayMode.SelectedIndex < 0 || Rotation.SelectedIndex < 0)
             return;
-        var theme = ThemeDark.IsChecked == true ? AppTheme.Dark : ThemeLight.IsChecked == true ? AppTheme.Light : AppTheme.System;
-        var next = new AppPreferences(theme, (CaseDisplayMode)DisplayMode.SelectedIndex,
+        var next = new AppPreferences(_selectedTheme, (CaseDisplayMode)DisplayMode.SelectedIndex,
             AppPreferences.RotationOptions[Rotation.SelectedIndex]);
         if (next == _preferences) return;
         if (next.DisplayMode != _preferences.DisplayMode || next.RotationSeconds != _preferences.RotationSeconds)
@@ -181,9 +234,9 @@ public sealed partial class MainWindow : Window
         UpdateRotationAvailability();
         var saved = _preferences.Save();
         SettingsNotice.IsVisible = !saved;
-        AppearanceNotice.IsVisible = !saved;
+        ThemeNotice.IsVisible = !saved;
         SettingsNotice.Text = saved ? "" : "Changes apply now, but CPUSTATS couldn’t save them for next time.";
-        AppearanceNotice.Text = SettingsNotice.Text;
+        ThemeNotice.Text = saved ? "" : "Theme couldn't be saved.";
         PanelOptionsChanged?.Invoke(this, EventArgs.Empty);
     }
 

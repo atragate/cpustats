@@ -25,8 +25,8 @@ public sealed partial class MainWindow
     internal event EventHandler? PhonesChanged;
 
     internal string PhoneSummary => _phones?.PhonesShowing is > 0 and var count
-        ? $"{count} phone panel{(count == 1 ? "" : "s")} showing"
-        : "No phone panels showing";
+        ? $"Rigbeat showing on {count} phone{(count == 1 ? "" : "s")}"
+        : "Rigbeat is not showing";
 
     internal PhonePanelHub? Phones => _phones;
 

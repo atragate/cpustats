@@ -21,6 +21,8 @@ internal sealed class SetupWindow : Form
     private readonly Label _percent = new Label();
     private readonly Label _hint = new Label();
     private readonly Label _support = new Label();
+    private readonly RichTextBox _notice = new RichTextBox();
+    private readonly CheckBox _acknowledge = new CheckBox();
     private readonly SetupProgress _progress = new SetupProgress();
     private readonly Button _details = new Button { Text = "⌄  Details", FlatStyle = FlatStyle.Flat };
     private readonly Panel _detailsCard = new Panel { Visible = false };
@@ -83,6 +85,18 @@ internal sealed class SetupWindow : Form
         _hint.Font = new Font("Segoe UI", 10);
         _support.Font = new Font("Segoe UI", 9);
         _support.Text = "Please keep Setup open while Windows applies changes.";
+        using (var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("InstallNotice.txt"))
+        using (var reader = new StreamReader(stream))
+            _notice.Text = reader.ReadToEnd();
+        _notice.ReadOnly = true;
+        _notice.ScrollBars = RichTextBoxScrollBars.Vertical;
+        _notice.BorderStyle = BorderStyle.FixedSingle;
+        _notice.Font = new Font("Segoe UI", 9);
+        _notice.AccessibleName = "License, privacy, and usage notice";
+        _acknowledge.Text = "I have read the license, privacy, and usage notice.";
+        _acknowledge.AutoSize = false;
+        _acknowledge.AccessibleName = _acknowledge.Text;
+        _acknowledge.CheckedChanged += delegate { if (_acknowledge.Visible) _primary.Enabled = _acknowledge.Checked; };
         _details.FlatAppearance.BorderSize = 0;
         _details.Font = new Font("Segoe UI", 11);
         _details.TextAlign = ContentAlignment.MiddleLeft;
@@ -113,7 +127,8 @@ internal sealed class SetupWindow : Form
         _secondary.Click += delegate { if (_secondaryAction != null) _secondaryAction(); };
         _close.Click += delegate { Close(); };
         CancelButton = _close;
-        Controls.AddRange(new Control[] { _header, _title, _status, _progress, _percent, _hint, _support, _detailsCard, _buttons });
+        Controls.AddRange(new Control[] { _header, _title, _status, _progress, _percent, _hint, _support,
+            _notice, _acknowledge, _detailsCard, _buttons });
         LayoutContent();
         ApplyTheme();
         ShowWelcome();
@@ -129,6 +144,8 @@ internal sealed class SetupWindow : Form
         _percent.SetBounds(ClientSize.Width - inset - 56, 235, 56, 36);
         _hint.SetBounds(inset, 282, contentWidth, 28);
         _support.SetBounds(inset, 312, contentWidth, 22);
+        _notice.SetBounds(inset, 250, contentWidth, Math.Max(120, ClientSize.Height - _buttons.Height - 333));
+        _acknowledge.SetBounds(inset, ClientSize.Height - _buttons.Height - 53, contentWidth, 40);
         _detailsCard.SetBounds(inset, 337, contentWidth,
             _detailsExpanded ? Math.Max(66, ClientSize.Height - _buttons.Height - 357) : 54);
         _details.SetBounds(14, 10, Math.Max(60, contentWidth - 28), 32);
@@ -181,6 +198,9 @@ internal sealed class SetupWindow : Form
         _buttons.BackColor = theme.Panel;
         _status.ForeColor = _hint.ForeColor = theme.Thumb;
         _support.ForeColor = theme.Thumb;
+        _notice.BackColor = theme.Panel;
+        _notice.ForeColor = theme.Text;
+        _acknowledge.ForeColor = theme.Text;
         _percent.ForeColor = theme.Text;
         _detailsCard.BackColor = theme.Panel;
         _details.BackColor = theme.Panel;
@@ -226,6 +246,9 @@ internal sealed class SetupWindow : Form
         _progress.Visible = _percent.Visible = _hint.Visible = _support.Visible = _detailsCard.Visible = false;
         bool installed = WindowsInstaller.Installed;
         bool upgrade = !installed && WindowsInstaller.HasRelatedProduct;
+        _notice.Visible = true;
+        _acknowledge.Visible = !installed;
+        _acknowledge.Checked = false;
         _title.Text = installed ? "Maintain CPUSTATS" : upgrade ? "Update CPUSTATS" : "Install CPUSTATS";
         _status.Text = installed
             ? "Repair the installed app or remove it from this computer."
@@ -233,6 +256,7 @@ internal sealed class SetupWindow : Form
         SetActions(installed ? "Repair" : upgrade ? "Update" : "Install",
             () => CheckApps(installed ? "REINSTALL=ALL REINSTALLMODE=vomus" : "", false),
             installed ? "Uninstall" : null, () => CheckApps("REMOVE=ALL", true));
+        _primary.Enabled = installed;
     }
 
     private static IEnumerable<Process> RunningApps()
@@ -242,6 +266,7 @@ internal sealed class SetupWindow : Form
 
     private void CheckApps(string operation, bool remove)
     {
+        _notice.Visible = _acknowledge.Visible = false;
         var names = new List<string>();
         foreach (Process process in RunningApps())
             using (process) names.Add(process.ProcessName);
@@ -273,6 +298,7 @@ internal sealed class SetupWindow : Form
 
     private async void Run(string operation, bool remove)
     {
+        _notice.Visible = _acknowledge.Visible = false;
         _cancel = _filesInUse = false;
         _removing = remove;
         _stage = 0;

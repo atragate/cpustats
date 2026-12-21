@@ -371,7 +371,7 @@ internal sealed class PhonePanelHub : IDisposable
         if (_loop is not null) return;
         if (!_server.Start())
         {
-            Status = $"Phone panels are off: {_server.StartError}";
+            Status = $"Rigbeat is off: {_server.StartError}";
             RaiseChanged();
             return;
         }
@@ -506,7 +506,7 @@ internal sealed class PhonePanelHub : IDisposable
     {
         if (!_adb.Available)
         {
-            Status = "Install Android platform-tools (adb) to use phone panels.";
+            Status = "Install Android platform-tools (adb) to use Rigbeat.";
             RaiseChanged();
             return;
         }
@@ -520,7 +520,7 @@ internal sealed class PhonePanelHub : IDisposable
         {
             try { await PollAsync(cancellation); }
             catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { return; }
-            catch (Exception error) { Status = $"Phone panels: {error.Message}"; RaiseChanged(); }
+            catch (Exception error) { Status = $"Rigbeat: {error.Message}"; RaiseChanged(); }
             try { await Task.Delay(PollInterval, cancellation); }
             catch (OperationCanceledException) { return; }
         }

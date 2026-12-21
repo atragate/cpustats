@@ -1,7 +1,10 @@
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
-     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
+     xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util"
+     xmlns:ui="http://wixtoolset.org/schemas/v4/wxs/ui">
   <Package Name="CPUSTATS" Manufacturer="atragate" Version="$(var.Version)"
            UpgradeCode="80F8FB60-E445-4AEF-9689-CBD4E62309B2" Scope="perMachine">
+    <ui:WixUI Id="WixUI_Minimal" />
+    <WixVariable Id="WixUILicenseRtf" Value="$(var.ArtDir)/INSTALL-NOTICE.rtf" />
     <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of CPUSTATS is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="CPUSTATS.exe" SourceFile="$(var.SourceRoot)/CPUSTATS/Assets/Brand/cpustats.ico" />
@@ -44,6 +47,9 @@
         <Component Id="License">
           <File Name="LICENSE.txt" Source="$(var.SourceRoot)/LICENSE" KeyPath="yes" />
         </Component>
+        <Component Id="InstallNotice">
+          <File Name="INSTALL-NOTICE.txt" Source="$(var.ArtDir)/INSTALL-NOTICE.txt" KeyPath="yes" />
+        </Component>
         <Directory Id="PhonePayload" Name="phone">
           <Component Id="PanelApk">
             <File Id="PanelApkFile" Name="rigbeat-panel.apk" Source="$(var.ArtDir)/phone/rigbeat-panel.apk" KeyPath="yes" />
@@ -82,6 +88,7 @@
       <ComponentRef Id="IntelTemperatureModule" />
       <ComponentRef Id="SignInStartup" />
       <ComponentRef Id="License" />
+      <ComponentRef Id="InstallNotice" />
       <ComponentRef Id="PanelApk" />
       <ComponentRef Id="PanelApkVersion" />
       <ComponentRef Id="AdbTools" />

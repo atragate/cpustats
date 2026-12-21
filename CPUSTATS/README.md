@@ -44,7 +44,7 @@ with the same key as earlier versions so ADB can update an existing installation
 must contain `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll`.
 
 ```sh
-version=1.2.13 # match CPUSTATS/CPUSTATS.csproj
+version=1.2.14 # match CPUSTATS/CPUSTATS.csproj
 dotnet publish CPUSTATS/CPUSTATS.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o work/installer-linux
 sh packaging/linux/build-deb.sh "$version" work/installer-linux/CPUSTATS "work/cpustats_${version}_amd64.deb"
 ```

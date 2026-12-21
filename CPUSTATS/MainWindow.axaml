@@ -11,13 +11,7 @@
     <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource GaugeSidebar}"
             BorderBrush="{DynamicResource GaugeLine}" BorderThickness="0,0,1,0">
       <StackPanel Spacing="5">
-        <StackPanel Orientation="Horizontal" Spacing="12" Margin="30,24,20,22">
-          <Image x:Name="BrandMark" Width="1" Height="1" IsVisible="False" IsHitTestVisible="False"/>
-          <Path Width="30" Height="30" Stroke="{DynamicResource GaugeNavAccent}" StrokeThickness="2.6"
-                Stretch="Uniform" Data="M1 12 L6 12 L9 4 L12 20 L15 8 L18 12 L23 12"/>
-          <TextBlock Text="CPUSTATS" FontSize="20" FontWeight="SemiBold" VerticalAlignment="Center"/>
-        </StackPanel>
-        <Button x:Name="NavOverview" Classes="navigation selected" Click="Navigate_Click" Tag="Overview">
+        <Button x:Name="NavOverview" Classes="navigation selected" Margin="0,18,0,0" Click="Navigate_Click" Tag="Overview">
           <StackPanel Orientation="Horizontal" Spacing="17">
             <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
                   Data="M2 3 L20 3 L20 17 L2 17 Z M7 21 L15 21 M11 17 L11 21"/>
@@ -35,27 +29,53 @@
         </Button>
         <Button x:Name="NavPhones" Classes="navigation" Click="Navigate_Click" Tag="Phones">
           <StackPanel Orientation="Horizontal" Spacing="17">
-            <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
-                  Data="M6 1 L18 1 L18 23 L6 23 Z M10 20 L14 20"/>
-            <TextBlock Text="Phone panels" VerticalAlignment="Center"/>
+            <Grid Width="22" Height="22">
+              <Path Stroke="{DynamicResource GaugeText}" StrokeThickness="1.5" Stretch="Uniform"
+                    Data="M7 5 L5 2 M17 5 L19 2 M4 12 C4 7 7 5 12 5 C17 5 20 7 20 12 L20 19 L4 19 Z M8 10 L8.1 10 M16 10 L16.1 10"/>
+              <Path Stroke="{DynamicResource GaugeNavAccent}" StrokeThickness="1.7" Stretch="Uniform"
+                    Data="M6 15 L9 15 L10.5 12 L12.5 18 L14 15 L18 15"/>
+            </Grid>
+            <TextBlock Text="Rigbeat" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
-        <Button x:Name="NavAppearance" Classes="navigation" Click="Navigate_Click" Tag="Appearance">
+        <Border Height="1" Background="{DynamicResource GaugeLine}" Margin="26,17,26,13"/>
+        <Button x:Name="NavHelp" Classes="navigation" Click="Navigate_Click" Tag="Help">
           <StackPanel Orientation="Horizontal" Spacing="17">
             <Path Width="22" Height="22" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.8" Stretch="Uniform"
-                  Data="M12 2 A10 10 0 1 0 12 22 C15 22 16 19 14 18 C12 17 13 15 16 15 C22 15 24 10 19 5 A10 10 0 0 0 12 2 Z M6 10 L6.2 10 M9 6 L9.2 6 M14 6 L14.2 6 M18 10 L18.2 10"/>
-            <TextBlock Text="Appearance" VerticalAlignment="Center"/>
+                  Data="M12 2 A10 10 0 1 0 12 22 A10 10 0 1 0 12 2 Z M9 9 A3 3 0 0 1 15 9 C15 11 12 11 12 14 M12 17 L12 18"/>
+            <TextBlock Text="Help" VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
       </StackPanel>
     </Border>
     <Grid Grid.Column="1" RowDefinitions="Auto,*">
-      <WrapPanel x:Name="CompactNavigation" Grid.Row="0" IsVisible="False" Margin="12,10" ItemSpacing="6" LineSpacing="6">
-        <Button x:Name="CompactOverview" Classes="navigation compact selected" Content="Overview" Click="Navigate_Click" Tag="Overview"/>
-        <Button x:Name="CompactCase" Classes="navigation compact" Content="Case display" Click="Navigate_Click" Tag="Case"/>
-        <Button x:Name="CompactPhones" Classes="navigation compact" Content="Phone panels" Click="Navigate_Click" Tag="Phones"/>
-        <Button x:Name="CompactAppearance" Classes="navigation compact" Content="Appearance" Click="Navigate_Click" Tag="Appearance"/>
-      </WrapPanel>
+      <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="12,8,18,0">
+        <WrapPanel x:Name="CompactNavigation" IsVisible="False" ItemSpacing="6" LineSpacing="6" VerticalAlignment="Center">
+          <Button x:Name="CompactOverview" Classes="navigation compact selected" Content="Overview" Click="Navigate_Click" Tag="Overview"/>
+          <Button x:Name="CompactCase" Classes="navigation compact" Content="Case display" Click="Navigate_Click" Tag="Case"/>
+          <Button x:Name="CompactPhones" Classes="navigation compact" Content="Rigbeat" Click="Navigate_Click" Tag="Phones"/>
+          <Button x:Name="CompactHelp" Classes="navigation compact" Content="Help" Click="Navigate_Click" Tag="Help"/>
+        </WrapPanel>
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Button x:Name="ThemeSystemButton" Classes="gauge theme-quick" Tag="System" Click="ThemeQuick_Click"
+                  AutomationProperties.Name="Match system theme" ToolTip.Tip="Match system theme">
+            <Path Width="19" Height="19" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.7" Stretch="Uniform"
+                  Data="M2 3 L22 3 L22 17 L2 17 Z M8 21 L16 21 M12 17 L12 21"/>
+          </Button>
+          <Button x:Name="ThemeLightButton" Classes="gauge theme-quick" Tag="Light" Click="ThemeQuick_Click"
+                  AutomationProperties.Name="Light theme" ToolTip.Tip="Light theme">
+            <Path Width="19" Height="19" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.7" Stretch="Uniform"
+                  Data="M12 5 A7 7 0 1 0 12 19 A7 7 0 1 0 12 5 Z M12 1 L12 3 M12 21 L12 23 M1 12 L3 12 M21 12 L23 12 M4 4 L5.5 5.5 M18.5 18.5 L20 20 M20 4 L18.5 5.5 M5.5 18.5 L4 20"/>
+          </Button>
+          <Button x:Name="ThemeDarkButton" Classes="gauge theme-quick" Tag="Dark" Click="ThemeQuick_Click"
+                  AutomationProperties.Name="Dark theme" ToolTip.Tip="Dark theme">
+            <Path Width="19" Height="19" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.7" Stretch="Uniform"
+                  Data="M18 16 A8 8 0 0 1 8 6 A8 8 0 1 0 18 16 Z"/>
+          </Button>
+        </StackPanel>
+        <TextBlock x:Name="ThemeNotice" Grid.Column="1" IsVisible="False" Foreground="{DynamicResource GaugeNotice}" FontSize="12" TextWrapping="Wrap"
+                   VerticalAlignment="Bottom" Margin="0,42,0,0"/>
+      </Grid>
     <ScrollViewer Grid.Row="1" x:Name="PageScroll" HorizontalScrollBarVisibility="Disabled">
       <Grid Classes="page">
         <StackPanel x:Name="OverviewPage" Classes="overview" MaxWidth="1440">
@@ -148,12 +168,25 @@
         </StackPanel>
 
         <StackPanel x:Name="PhonesPage" Classes="settings-page" Spacing="20" IsVisible="False">
-          <TextBlock Text="Phone panels" Classes="settings-title"/>
+          <StackPanel Orientation="Horizontal" Spacing="14">
+            <Grid Width="38" Height="38" VerticalAlignment="Center">
+              <Path Stroke="{DynamicResource GaugeText}" StrokeThickness="1.5" Stretch="Uniform"
+                    Data="M7 5 L5 2 M17 5 L19 2 M4 12 C4 7 7 5 12 5 C17 5 20 7 20 12 L20 19 L4 19 Z M8 10 L8.1 10 M16 10 L16.1 10"/>
+              <Path Stroke="{DynamicResource GaugeNavAccent}" StrokeThickness="1.7" Stretch="Uniform"
+                    Data="M6 15 L9 15 L10.5 12 L12.5 18 L14 15 L18 15"/>
+            </Grid>
+            <StackPanel>
+              <TextBlock Text="Rigbeat" Classes="settings-title"/>
+              <TextBlock Text="Show live PC stats on your Android phone" Classes="muted" TextWrapping="Wrap"/>
+            </StackPanel>
+          </StackPanel>
           <Border Height="1" Background="{DynamicResource GaugeLine}"/>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
             <StackPanel Spacing="4">
               <TextBlock Text="Devices" Classes="section"/>
               <TextBlock x:Name="PhoneStatus" Text="Starting…" Classes="muted" TextWrapping="Wrap"/>
+              <Button Classes="gauge help-link" Content="Help with debugging" HorizontalAlignment="Left"
+                      Click="PhoneHelp_Click"/>
             </StackPanel>
             <Button x:Name="PhonesShowButton" Grid.Column="1" Classes="gauge" Content="Show on phones"
                     VerticalAlignment="Center" Click="PhonesShowButton_Click"
@@ -223,19 +256,114 @@
           <StackPanel x:Name="WifiSaved" Spacing="6"/>
         </StackPanel>
 
-        <StackPanel x:Name="AppearancePage" Classes="settings-page" Spacing="20" IsVisible="False">
-          <TextBlock Text="Appearance" Classes="settings-title"/>
+        <StackPanel x:Name="HelpPage" Spacing="20" IsVisible="False">
+          <StackPanel Spacing="5">
+            <TextBlock Text="Help" Classes="settings-title"/>
+            <TextBlock Text="Choose a topic for setup steps and common fixes." Classes="muted" TextWrapping="Wrap"/>
+          </StackPanel>
           <Border Height="1" Background="{DynamicResource GaugeLine}"/>
-          <Grid ColumnDefinitions="260,*" ColumnSpacing="18">
-            <TextBlock Text="App theme" FontSize="16" VerticalAlignment="Top"/>
-            <StackPanel Grid.Column="1" Spacing="11">
-              <RadioButton x:Name="ThemeSystem" GroupName="AppTheme" Content="Match system" Checked="Theme_Checked"/>
-              <RadioButton x:Name="ThemeLight" GroupName="AppTheme" Content="Light" Checked="Theme_Checked"/>
-              <RadioButton x:Name="ThemeDark" GroupName="AppTheme" Content="Dark" Checked="Theme_Checked"/>
-            </StackPanel>
+          <WrapPanel ItemSpacing="9" LineSpacing="9">
+            <Button x:Name="HelpUsbButton" Classes="gauge help-topic selected" Content="USB debugging" Tag="USB" Click="HelpTopic_Click"/>
+            <Button x:Name="HelpWifiButton" Classes="gauge help-topic" Content="Wi-Fi connection" Tag="WiFi" Click="HelpTopic_Click"/>
+            <Button x:Name="HelpDisplayButton" Classes="gauge help-topic" Content="Case and readings" Tag="Display" Click="HelpTopic_Click"/>
+            <Button x:Name="HelpControlsButton" Classes="gauge help-topic" Content="Phone controls" Tag="Controls" Click="HelpTopic_Click"/>
+            <Button x:Name="HelpInstallButton" Classes="gauge help-topic" Content="Install and update" Tag="Install" Click="HelpTopic_Click"/>
+          </WrapPanel>
+
+          <Grid x:Name="HelpUsb" Classes="help-cards" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="16">
+            <Border Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Connect by USB" Classes="section"/>
+                <TextBlock Text="1. On your phone, open Settings → About phone and tap Build number seven times to reveal Developer options. The menu name may vary by phone." TextWrapping="Wrap"/>
+                <TextBlock Text="2. Turn on USB debugging in Developer options. Connect the phone with a data-capable USB cable and unlock it." TextWrapping="Wrap"/>
+                <TextBlock Text="3. Accept the Allow USB debugging prompt on the phone. CPUSTATS can then install or update Rigbeat and open the display." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Phone missing or unauthorized?" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="Keep the phone unlocked and check for the authorization prompt. If none appears, unplug and reconnect it, then try another data cable or USB port." TextWrapping="Wrap"/>
+                <TextBlock Text="If it still shows Unauthorized, use Revoke USB debugging authorizations in the phone's Developer options, reconnect, and accept the new prompt." TextWrapping="Wrap"/>
+                <TextBlock Text="If it shows Offline, reconnect the cable and restart CPUSTATS. Close other Android tools if CPUSTATS reports that adb could not start." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
           </Grid>
-          <TextBlock x:Name="AppearanceNotice" IsVisible="False" TextWrapping="Wrap"
-                     FontSize="13" Foreground="{DynamicResource GaugeNotice}"/>
+
+          <Grid x:Name="HelpWifi" Classes="help-cards" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="16" IsVisible="False">
+            <Border Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Pair over Wi-Fi" Classes="section"/>
+                <TextBlock Text="Put the PC and phone on the same network. On Android 11 or newer, open Developer options → Wireless debugging and choose Pair device with pairing code." TextWrapping="Wrap"/>
+                <TextBlock Text="In CPUSTATS, enter the phone's IP address and connection port. Enter the separate pairing address and port plus the code shown on the phone, then choose Connect." TextWrapping="Wrap"/>
+                <TextBlock Text="Already connected by USB? Choose Use Wi-Fi on that phone's row. CPUSTATS saves the address and reconnects after the cable is removed." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Wi-Fi connection stopped?" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="Check that Wireless debugging is still on and both devices are on the same network. Some networks block device-to-device connections." TextWrapping="Wrap"/>
+                <TextBlock Text="The pairing port and connection port are different. If either address changes, pair or connect again using the values currently shown on the phone." TextWrapping="Wrap"/>
+                <TextBlock Text="Use Forget to remove an old saved address. A phone switched from USB with Use Wi-Fi may need USB again after the phone restarts." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid x:Name="HelpDisplay" Classes="help-cards" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="16" IsVisible="False">
+            <Border Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Case display disconnected?" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="Check the L280's internal USB connection, close other software controlling the display, then choose Case display → Reconnect." TextWrapping="Wrap"/>
+                <TextBlock Text="On Linux, reconnect the display after installing the package and check that your user can read and write its HID device." TextWrapping="Wrap"/>
+                <TextBlock Text="The case display is optional. CPUSTATS can still show PC readings and use a phone display without it." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Missing temperature or usage?" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="A dash means the sensor or driver did not provide that reading. Check graphics and chipset drivers, and allow a few seconds for the first sample." TextWrapping="Wrap"/>
+                <TextBlock Text="On Windows, use the installed build so its sensor service and driver can read protected hardware. A development build may need elevated access." TextWrapping="Wrap"/>
+                <TextBlock Text="On Linux, available readings depend on hwmon and graphics drivers. Last updated on Overview shows when PC sensors were last sampled." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid x:Name="HelpControls" Classes="help-cards" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="16" IsVisible="False">
+            <Border Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Manage each phone" Classes="section"/>
+                <TextBlock Text="Use Enable or Disable on a phone's row to control its display. Your choice survives reconnects and app restarts. Show on phones brings enabled displays to the front." TextWrapping="Wrap"/>
+                <TextBlock Text="Change brightness for one phone or all phones, or choose Auto to use each phone's own setting. Show on the panel controls which sections appear." TextWrapping="Wrap"/>
+                <TextBlock Text="Pause when PC is idle turns off phone screens after the selected delay, except while gaming. They resume when you use the PC." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Remote controls and dedicated mode" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="Media and shortcut keys can be disabled in Rigbeat. PC power controls are off until you turn them on; restart and shutdown show a 10-second countdown." TextWrapping="Wrap"/>
+                <TextBlock Text="Lock as panel makes a suitable phone a dedicated display. The phone must have no accounts or extra users. Choose Release to return it to normal use." TextWrapping="Wrap"/>
+                <TextBlock Text="If the panel is connected but not visible, choose Show on its device row." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </Grid>
+
+          <Grid x:Name="HelpInstall" Classes="help-cards" ColumnDefinitions="*,*" ColumnSpacing="16" RowSpacing="16" IsVisible="False">
+            <Border Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Install and update CPUSTATS" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="On Windows, either the Setup executable or MSI installs the app, sensor service, hardware sensor driver, Android platform-tools, and phone APK. Approve the administrator prompt." TextWrapping="Wrap"/>
+                <TextBlock Text="Install a newer version over the old one to upgrade. Open CPUSTATS from the Start menu. Closing its window keeps it running in the notification area; use the tray menu to reopen or quit." TextWrapping="Wrap"/>
+                <TextBlock Text="On Linux, install the Debian package with APT and install your distribution's adb package for phone connections." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+            <Border Grid.Column="1" Classes="help-card">
+              <StackPanel Spacing="10">
+                <TextBlock Text="Phone app did not install?" Classes="section" TextWrapping="Wrap"/>
+                <TextBlock Text="First authorize debugging on the phone. CPUSTATS installs or updates the bundled Rigbeat APK automatically when the device is ready; check the note below that phone's name for an error." TextWrapping="Wrap"/>
+                <TextBlock Text="An existing Rigbeat installation must have the same signing key to update. If Android reports a signature conflict, back up any phone app data before removing the old installation." TextWrapping="Wrap"/>
+                <TextBlock Text="A development build or Linux package without a bundled APK cannot install Rigbeat automatically. Android 8.0 or newer is required." TextWrapping="Wrap"/>
+              </StackPanel>
+            </Border>
+          </Grid>
         </StackPanel>
       </Grid>
     </ScrollViewer>

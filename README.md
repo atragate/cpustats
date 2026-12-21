@@ -15,20 +15,21 @@ This is an independent community project, not an official darkFlash utility. Har
 
 - **Overview:** Live CPU and GPU models, temperatures and usage, plus memory usage.
 - **Case display:** Show temperature in °C or °F, show usage, or alternate temperature and usage every 3–30 seconds.
-- **Phone panels:** Automatically install or update the bundled Rigbeat panel app on authorized Android phones, then stream PC readings to each enabled phone. Enable or disable phones individually, adjust brightness, and choose which sections appear.
+- **Rigbeat:** Turn an Android phone into a live PC stats display. CPUSTATS installs or updates the bundled app on authorized phones, then streams readings to each enabled phone. Enable or disable phones individually, adjust brightness, and choose which sections appear.
 - **Phone controls:** Optionally allow media keys, shortcuts, and PC power actions from the phone. Power actions are off by default. Phones can pause when the PC is idle.
-- **Appearance:** Follow the system theme or choose Light or Dark. The navigation adapts to narrow and wide windows.
+- **Theme controls:** Choose system, Light, or Dark with the icon buttons at the top right. Navigation adapts to narrow and wide windows.
+- **Help:** Find focused guides for USB debugging, Wi-Fi pairing, case and sensor readings, Rigbeat controls, and installation.
 
 ## Compatibility
 
 | Platform | Requirements |
 | --- | --- |
 | Case display | darkFlash **L280 ATX PC Case** with its built-in USB display. Other cases and coolers, including the L280mini, are unverified. |
-| Windows | Windows 10 or newer, x64. Installer builds from this branch include the sensor driver, Rigbeat panel APK, and Android platform-tools. |
-| Linux | Linux x64 with a desktop session and read/write access to the case display's HID device. Install `adb` for phone panels; the phone APK is optional in Linux packages. |
-| Android phone panel | Android 8.0 or newer, with USB debugging authorized or a working ADB Wi-Fi connection. The case display is not required. |
+| Windows | Windows 10 or newer, x64. The installers include the sensor driver, Rigbeat APK, and Android platform-tools. |
+| Linux | Linux x64 with a desktop session and read/write access to the case display's HID device. Install `adb` for Rigbeat; the APK is optional in Linux packages. |
+| Rigbeat on Android | Android 8.0 or newer, with USB debugging authorized or a working ADB Wi-Fi connection. The case display is not required. |
 
-The desktop app can show available readings without the case display or a phone connected. The case display shows CPU and GPU readings; the phone panel can show additional PC details.
+The desktop app can show available readings without the case display or a phone connected. The case display shows CPU and GPU readings; Rigbeat can show additional PC details.
 
 ## Install
 
@@ -37,8 +38,9 @@ Published packages are on the [Releases page](https://github.com/atragate/cpusta
 ### Windows installers
 
 1. Run the Windows Setup executable or the MSI package and approve the administrator prompt. Both install CPUSTATS, its sensor service, and the hardware sensor driver.
+   Both show the [license, privacy, and usage notice](packaging/windows/INSTALL-NOTICE.txt) before installation and install a copy with the app.
 2. Open **CPUSTATS** from the Start menu. The desktop app runs with your regular permissions.
-3. Use the sidebar, or the compact navigation in a narrow window, to open **Overview**, **Case display**, **Phone panels**, and **Appearance**.
+3. Use the sidebar, or the compact navigation in a narrow window, to open **Overview**, **Case display**, **Rigbeat**, and **Help**. Press F1 for Help; use the icons at the top right to change the theme.
 
 CPUSTATS starts in the notification area when you sign in. You can disable this in **Windows Settings → Apps → Startup**. Closing the window leaves CPUSTATS running; use the tray menu to reopen it or quit.
 
@@ -54,11 +56,11 @@ sudo apt install ./cpustats_VERSION_amd64.deb
 
 Reconnect the L280 display after installation. The package installs a udev rule for the active desktop session. Run CPUSTATS as your regular user. Install your distribution's `adb` package to connect phones. Linux packages include the Rigbeat APK only when it was supplied during packaging.
 
-## Use a phone panel
+## Use Rigbeat on a phone
 
 1. On the phone, enable **Developer options → USB debugging**.
 2. Connect the phone to the PC and accept the USB debugging prompt on the phone.
-3. Open **Phone panels** in CPUSTATS. When the phone is authorized, CPUSTATS installs or updates the bundled Rigbeat app if needed and opens the panel automatically.
+3. Open **Rigbeat** in CPUSTATS. When the phone is authorized, CPUSTATS installs or updates the bundled app if needed and opens the display automatically.
 
 Use **Disable** or **Enable** on an individual phone to control whether CPUSTATS shows its panel. That choice persists across reconnects and restarts. **Show on phones** brings the panel to the front on enabled phones. The Wi-Fi section can connect a phone by address and, when needed, pairing code. A USB phone can also be switched to Wi-Fi from its device row.
 
@@ -95,12 +97,12 @@ Reload the rules with `sudo udevadm control --reload-rules`, then reconnect the 
 ## Troubleshooting
 
 - **Case display disconnected:** Check USB, close other utilities that control the display, then choose **Case display → Reconnect**. On Linux, check HID permissions.
-- **Phone not listed or marked unauthorized:** Check its cable or ADB Wi-Fi connection, enable USB or wireless debugging, and accept the phone's authorization prompt.
-- **Phone panel app did not install:** Check the device note in **Phone panels**. A development build without a bundled APK cannot install it automatically.
+- **Phone not listed or marked unauthorized:** Open **Rigbeat → Help with debugging** for cable, authorization, and Wi-Fi steps.
+- **Rigbeat did not install on a phone:** Check the device note in **Rigbeat**. A development build without a bundled APK cannot install it automatically.
 - **A reading shows a dash:** That sensor has not supplied a value. Check your hardware drivers and the [Windows sensor notes](CPUSTATS/README.md#windows-temperatures).
 
 See the [display protocol](docs/L280-PROTOCOL.md) for case display details.
 
-## License
+## License and privacy
 
-[MIT](LICENSE).
+CPUSTATS is available under the [MIT License](LICENSE). The [installation notice](packaging/windows/INSTALL-NOTICE.txt) explains local settings and logs, Rigbeat connections, optional PC controls, and bundled components.

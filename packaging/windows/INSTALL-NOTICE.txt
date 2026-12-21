@@ -1,0 +1,40 @@
+CPUSTATS installation, privacy, and use notice
+
+License and use
+CPUSTATS is open-source software under the MIT License printed below. You may use,
+copy, modify, and distribute CPUSTATS under that license. Keep its copyright and
+permission notice with copies or substantial portions. The software is provided
+as-is, without warranty. This notice explains how the supplied build works; it
+does not add restrictions to the MIT License.
+
+What the Windows installer adds
+The installer adds CPUSTATS, a local sensor service, the PawnIO hardware sensor
+driver, Android platform-tools (adb), and a Rigbeat Android APK. It adds a Start
+menu shortcut and starts CPUSTATS in the notification area at sign-in. Windows
+administrator approval is needed to install, repair, update, or remove it.
+
+Privacy and connections
+CPUSTATS has no account or cloud telemetry service. It keeps settings and status
+logs on this computer. The installer may write a diagnostic log to the Windows
+temporary folder. CPUSTATS listens on the PC's loopback address and uses adb to
+send PC readings to Android devices you authorize. Depending on the phone view,
+these readings can include hardware data, running application names, and system
+details. Wi-Fi debugging carries that connection over your local network. A
+phone view that requests internet latency can cause an ICMP ping to 1.1.1.1.
+
+Device controls
+Connect only phones you own or are allowed to manage. USB or Wi-Fi debugging
+must be enabled and authorized on the phone. Media and shortcut controls are on
+by default; PC power controls are off until you enable them in CPUSTATS. The
+optional Lock as panel mode changes a suitable phone into a dedicated display;
+use Release to restore normal use.
+
+Other components
+Bundled third-party components keep their own licenses and terms. PawnIO license
+and source information is in the installed Sensor Driver/THIRD-PARTY.txt. Android
+platform-tools are supplied for device communication and are subject to their
+applicable terms at https://developer.android.com/studio/terms. The Rigbeat APK
+is a separate companion application.
+
+CPUSTATS MIT License
+

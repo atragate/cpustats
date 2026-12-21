@@ -15,6 +15,15 @@ $assets = Join-Path $outputDir 'setup-assets'
 $publish = Join-Path $outputDir 'publish'
 New-Item -ItemType Directory -Path $assets -Force | Out-Null
 
+# Keep the custom Setup and the direct MSI on the same notice and MIT license text.
+$noticeText = Join-Path $assets 'INSTALL-NOTICE.txt'
+$notice = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'INSTALL-NOTICE.txt') -Raw).TrimEnd() +
+    "`r`n`r`n" + (Get-Content -LiteralPath (Join-Path $source 'LICENSE') -Raw).TrimEnd()
+Set-Content -LiteralPath $noticeText -Value $notice -Encoding ascii
+$rtfBody = $notice.Replace('\', '\\').Replace('{', '\{').Replace('}', '\}').Replace("`r`n", "`n").Replace("`n", "\par`n")
+$rtf = '{\rtf1\ansi\deff0{\fonttbl{\f0 Segoe UI;}}\fs20 ' + $rtfBody + '}'
+Set-Content -LiteralPath (Join-Path $assets 'INSTALL-NOTICE.rtf') -Value $rtf -Encoding ascii
+
 $phoneAssets = Join-Path $assets 'phone'
 $toolAssets = Join-Path $assets 'platform-tools'
 New-Item -ItemType Directory -Path $phoneAssets, $toolAssets -Force | Out-Null
@@ -52,7 +61,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Could not publish CPUSTATS.' }
 Copy-Item -LiteralPath (Join-Path $publish 'CPUSTATS.exe') -Destination (Join-Path $assets 'CPUSTATS.SensorService.exe')
 
 $msi = Join-Path $assets 'CPUSTATS.msi'
-& $wixExe build -arch x64 -ext WixToolset.Util.wixext -d "Version=$Version" -d "SourceRoot=$source" -d "PublishDir=$publish" -d "ArtDir=$assets" -o $msi "$PSScriptRoot/CPUSTATS.wxs"
+& $wixExe build -arch x64 -ext WixToolset.Util.wixext -ext WixToolset.UI.wixext -d "Version=$Version" -d "SourceRoot=$source" -d "PublishDir=$publish" -d "ArtDir=$assets" -o $msi "$PSScriptRoot/CPUSTATS.wxs"
 if ($LASTEXITCODE -ne 0) { throw 'Could not build the Windows Installer package.' }
 
 $versionSource = Join-Path $assets 'Version.cs'
@@ -70,6 +79,6 @@ $setup = Join-Path $outputDir "CPUSTATS-v$Version-windows-x64-setup.exe"
 $manifest = Join-Path $source 'CPUSTATS\Windows\elevated.manifest'
 $icon = Join-Path $brand 'cpustats.ico'
 $setupSources = 'Setup.cs', 'SetupWindow.cs', 'SetupLog.cs', 'SetupTheme.cs', 'WindowsInstaller.cs' | ForEach-Object { Join-Path $PSScriptRoot $_ }
-& $csc /nologo /target:winexe /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$msi,CPUSTATS.msi" "/out:$setup" $setupSources $versionSource
+& $csc /nologo /target:winexe /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$msi,CPUSTATS.msi" "/resource:$noticeText,InstallNotice.txt" "/out:$setup" $setupSources $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile CPUSTATS Setup.' }
 Get-Item -LiteralPath $setup
