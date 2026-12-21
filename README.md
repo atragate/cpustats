@@ -32,11 +32,11 @@ The desktop app can show available readings without the case display or a phone 
 
 ## Install
 
-Published packages are on the [Releases page](https://github.com/atragate/cpustats/releases). The current phone-panel work is newer than the latest published release. To try it before a new release, build the [`phone-panels` branch](https://github.com/atragate/cpustats/tree/phone-panels) from source.
+Published packages are on the [Releases page](https://github.com/atragate/cpustats/releases). Windows releases provide both the guided Setup executable and a direct MSI package.
 
-### Windows installer built from this branch
+### Windows installers
 
-1. Run the Windows Setup executable and approve the administrator prompt. Setup installs CPUSTATS, its sensor service, and the hardware sensor driver.
+1. Run the Windows Setup executable or the MSI package and approve the administrator prompt. Both install CPUSTATS, its sensor service, and the hardware sensor driver.
 2. Open **CPUSTATS** from the Start menu. The desktop app runs with your regular permissions.
 3. Use the sidebar, or the compact navigation in a narrow window, to open **Overview**, **Case display**, **Phone panels**, and **Appearance**.
 
@@ -77,7 +77,6 @@ Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or a 
 ```sh
 git clone https://github.com/atragate/cpustats.git
 cd cpustats
-git switch phone-panels
 dotnet build CPUSTATS.sln -c Release
 dotnet test CPUSTATS.sln -c Release
 dotnet run --project CPUSTATS/CPUSTATS.csproj -c Release
