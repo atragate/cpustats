@@ -37,4 +37,3 @@ applicable terms at https://developer.android.com/studio/terms. The Rigbeat APK
 is a separate companion application.
 
 CPUSTATS MIT License
-
