@@ -32,8 +32,9 @@ use Release to restore normal use.
 Other components
 Bundled third-party components keep their own licenses and terms. PawnIO license
 and source information is in the installed Sensor Driver/THIRD-PARTY.txt. Android
-platform-tools are supplied for device communication and are subject to their
-applicable terms at https://developer.android.com/studio/terms. The Rigbeat APK
-is a separate companion application.
+platform-tools are supplied for device communication; their component licenses
+are installed in platform-tools/NOTICE.txt and the SDK terms are at
+https://developer.android.com/studio/terms. The Rigbeat APK is a separate
+companion application.
 
 CPUSTATS MIT License

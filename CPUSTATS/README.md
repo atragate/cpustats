@@ -41,7 +41,8 @@ $platformTools = 'path/to/platform-tools'
 `$panelDir` must contain `rigbeat-panel.apk` and `rigbeat-panel.apk.version`. The sidecar contains
 the APK's integer Android `versionCode`; raise it when the phone app changes. Keep the APK signed
 with the same key as earlier versions so ADB can update an existing installation. `$platformTools`
-must contain `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll`.
+must contain `adb.exe`, `AdbWinApi.dll`, `AdbWinUsbApi.dll`, and the matching
+`NOTICE.txt` from the same Android SDK Platform-Tools package.
 
 ```sh
 version=1.2.14 # match CPUSTATS/CPUSTATS.csproj

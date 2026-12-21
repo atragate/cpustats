@@ -30,7 +30,7 @@ New-Item -ItemType Directory -Path $phoneAssets, $toolAssets -Force | Out-Null
 foreach ($name in 'rigbeat-panel.apk', 'rigbeat-panel.apk.version') {
     Copy-Item -LiteralPath (Join-Path $PanelDir $name) -Destination $phoneAssets -Force
 }
-foreach ($name in 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll') {
+foreach ($name in 'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'NOTICE.txt') {
     Copy-Item -LiteralPath (Join-Path $PlatformTools $name) -Destination $toolAssets -Force
 }
 

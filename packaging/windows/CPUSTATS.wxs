@@ -68,6 +68,9 @@
           <Component Id="AdbUsbDll">
             <File Name="AdbWinUsbApi.dll" Source="$(var.ArtDir)/platform-tools/AdbWinUsbApi.dll" KeyPath="yes" />
           </Component>
+          <Component Id="AdbNotices">
+            <File Name="NOTICE.txt" Source="$(var.ArtDir)/platform-tools/NOTICE.txt" KeyPath="yes" />
+          </Component>
         </Directory>
         <Directory Id="DriverPayload" Name="Sensor Driver">
           <Component Id="DriverInstaller">
@@ -94,6 +97,7 @@
       <ComponentRef Id="AdbTools" />
       <ComponentRef Id="AdbApiDll" />
       <ComponentRef Id="AdbUsbDll" />
+      <ComponentRef Id="AdbNotices" />
       <ComponentRef Id="DriverInstaller" />
       <ComponentRef Id="DriverPayloadFile" />
       <ComponentRef Id="DriverNotices" />

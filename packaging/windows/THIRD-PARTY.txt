@@ -7,3 +7,4 @@ Original installer: https://github.com/namazso/PawnIO.Setup/releases/tag/2.2.0
 CPUSTATS Setup also includes Android SDK Platform-Tools for connecting authorized
 phones. Android SDK terms: https://developer.android.com/studio/terms
 ADB source and its open-source notices: https://android.googlesource.com/platform/packages/modules/adb/
+The package's component license notices are installed as platform-tools/NOTICE.txt.
