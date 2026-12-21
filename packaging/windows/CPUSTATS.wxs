@@ -2,7 +2,7 @@
      xmlns:util="http://wixtoolset.org/schemas/v4/wxs/util">
   <Package Name="CPUSTATS" Manufacturer="atragate" Version="$(var.Version)"
            UpgradeCode="80F8FB60-E445-4AEF-9689-CBD4E62309B2" Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of CPUSTATS is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of CPUSTATS is already installed." />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <Icon Id="CPUSTATS.exe" SourceFile="$(var.SourceRoot)/CPUSTATS/Assets/Brand/cpustats.ico" />
     <Property Id="ARPPRODUCTICON" Value="CPUSTATS.exe" />
@@ -44,6 +44,25 @@
         <Component Id="License">
           <File Name="LICENSE.txt" Source="$(var.SourceRoot)/LICENSE" KeyPath="yes" />
         </Component>
+        <Directory Id="PhonePayload" Name="phone">
+          <Component Id="PanelApk">
+            <File Id="PanelApkFile" Name="rigbeat-panel.apk" Source="$(var.ArtDir)/phone/rigbeat-panel.apk" KeyPath="yes" />
+          </Component>
+          <Component Id="PanelApkVersion">
+            <File Name="rigbeat-panel.apk.version" Source="$(var.ArtDir)/phone/rigbeat-panel.apk.version" KeyPath="yes" />
+          </Component>
+        </Directory>
+        <Directory Id="PlatformTools" Name="platform-tools">
+          <Component Id="AdbTools">
+            <File Id="AdbExe" Name="adb.exe" Source="$(var.ArtDir)/platform-tools/adb.exe" KeyPath="yes" />
+          </Component>
+          <Component Id="AdbApiDll">
+            <File Name="AdbWinApi.dll" Source="$(var.ArtDir)/platform-tools/AdbWinApi.dll" KeyPath="yes" />
+          </Component>
+          <Component Id="AdbUsbDll">
+            <File Name="AdbWinUsbApi.dll" Source="$(var.ArtDir)/platform-tools/AdbWinUsbApi.dll" KeyPath="yes" />
+          </Component>
+        </Directory>
         <Directory Id="DriverPayload" Name="Sensor Driver">
           <Component Id="DriverInstaller">
             <File Id="DriverHelper" Source="$(var.ArtDir)/InstallDriver.exe" KeyPath="yes" />
@@ -63,6 +82,11 @@
       <ComponentRef Id="IntelTemperatureModule" />
       <ComponentRef Id="SignInStartup" />
       <ComponentRef Id="License" />
+      <ComponentRef Id="PanelApk" />
+      <ComponentRef Id="PanelApkVersion" />
+      <ComponentRef Id="AdbTools" />
+      <ComponentRef Id="AdbApiDll" />
+      <ComponentRef Id="AdbUsbDll" />
       <ComponentRef Id="DriverInstaller" />
       <ComponentRef Id="DriverPayloadFile" />
       <ComponentRef Id="DriverNotices" />

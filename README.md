@@ -5,120 +5,102 @@
   <img alt="CPUSTATS logo, a pulse trace inside a PC case" src="CPUSTATS/Assets/Brand/cpustats-dark.svg" width="80" height="80">
 </picture>
 
-**CPU and GPU temperature and usage monitor for the darkFlash L280 case display on Windows and Linux.**
+**Monitor your PC, drive the darkFlash L280 case display, and use an Android phone as an optional live panel.**
 
-CPUSTATS is a desktop app for Windows and Linux that drives the built-in temperature and usage display on the [darkFlash L280 ATX PC Case](https://darkflash.com/product/l280). See CPU and GPU temperatures, usage, and memory use in one window, then choose what the case display shows.
+CPUSTATS is an open-source desktop app for Windows and Linux. It shows available CPU, GPU, memory, disk, network, and app readings, controls the built-in display on the [darkFlash L280 ATX PC Case](https://darkflash.com/product/l280), and streams a separate panel to Android phones over USB or Wi-Fi debugging.
 
-> **Unofficial project.** CPUSTATS is an independent community tool. The L280 ATX PC Case and its built-in display are darkFlash products. For the case specifications or the official Windows driver, visit the [darkFlash L280 product page](https://darkflash.com/product/l280).
+This is an independent community project, not an official darkFlash utility. Hardware readings depend on the sensors and drivers available on your PC.
 
-[Install](#install) · [Compatibility](#compatibility) · [Build and run](#build-and-run) · [Use CPUSTATS](#use-cpustats) · [Troubleshooting](#troubleshooting)
+## Features
 
-## What it does
-
-- **PC overview:** Detected CPU and GPU models, temperatures, usage, and system memory usage.
-- **Case display:** Show Celsius, Fahrenheit, or usage. Alternate between Celsius and usage every 3, 6, 10, 15, or 30 seconds.
-- **Appearance:** Follow the system theme or pick Light or Dark. The logo adapts automatically and uses a single-color mark in system high contrast mode.
+- **Overview:** Live CPU and GPU models, temperatures and usage, plus memory usage.
+- **Case display:** Show temperature in °C or °F, show usage, or alternate temperature and usage every 3–30 seconds.
+- **Phone panels:** Automatically install or update the bundled Rigbeat panel app on authorized Android phones, then stream PC readings to each enabled phone. Enable or disable phones individually, adjust brightness, and choose which sections appear.
+- **Phone controls:** Optionally allow media keys, shortcuts, and PC power actions from the phone. Power actions are off by default. Phones can pause when the PC is idle.
+- **Appearance:** Follow the system theme or choose Light or Dark. The navigation adapts to narrow and wide windows.
 
 ## Compatibility
 
-| | Requirements |
+| Platform | Requirements |
 | --- | --- |
-| Case | darkFlash **L280 ATX PC Case** with its built-in segmented USB display. Other cases and coolers, including the L280mini, are unverified. |
-| Windows | Windows 10 or newer, x64. Setup includes the driver for supported hardware temperature readings. GPU sensor availability depends on the hardware and driver. |
-| Linux | Linux x64, a desktop session, and read/write access to the case display's HID device. Temperature and usage readings depend on the hardware and drivers. |
+| Case display | darkFlash **L280 ATX PC Case** with its built-in USB display. Other cases and coolers, including the L280mini, are unverified. |
+| Windows | Windows 10 or newer, x64. Installer builds from this branch include the sensor driver, Rigbeat panel APK, and Android platform-tools. |
+| Linux | Linux x64 with a desktop session and read/write access to the case display's HID device. Install `adb` for phone panels; the phone APK is optional in Linux packages. |
+| Android phone panel | Android 8.0 or newer, with USB debugging authorized or a working ADB Wi-Fi connection. The case display is not required. |
 
-The desktop overview can show available readings even when the case display is disconnected. The physical panel shows CPU and GPU readings; memory usage is shown in the app.
+The desktop app can show available readings without the case display or a phone connected. The case display shows CPU and GPU readings; the phone panel can show additional PC details.
 
 ## Install
 
-Get the installer for your system from the [latest release](https://github.com/atragate/cpustats/releases/latest). Both packages include the .NET runtime.
+Published packages are on the [Releases page](https://github.com/atragate/cpustats/releases). The current phone-panel work is newer than the latest published release. To try it before a new release, build the [`phone-panels` branch](https://github.com/atragate/cpustats/tree/phone-panels) from source.
 
-### Windows x64
+### Windows installer built from this branch
 
-1. Open the Windows Setup executable and approve the administrator prompt. The wizard then opens and installs CPUSTATS and its sensor driver.
-2. Open **CPUSTATS** from the Start menu. The installed sensor service supplies hardware readings while the desktop app runs with your regular permissions.
+1. Run the Windows Setup executable and approve the administrator prompt. Setup installs CPUSTATS, its sensor service, and the hardware sensor driver.
+2. Open **CPUSTATS** from the Start menu. The desktop app runs with your regular permissions.
+3. Use the sidebar, or the compact navigation in a narrow window, to open **Overview**, **Case display**, **Phone panels**, and **Appearance**.
 
-CPUSTATS starts in the notification area when you sign in. You can turn this off in **Settings → Apps → Startup**.
+CPUSTATS starts in the notification area when you sign in. You can disable this in **Windows Settings → Apps → Startup**. Closing the window leaves CPUSTATS running; use the tray menu to reopen it or quit.
 
-If Setup detects a running display utility, you can close it and retry, end the listed apps from Setup, or cancel. **Show details** displays the installation log as it runs. Choose **Finish and start** to open CPUSTATS or **Close** to exit Setup.
+Running Setup again offers repair or removal. When an earlier version is installed, a newer installer upgrades it. Setup can show installation details and asks you to close conflicting display utilities before replacing files.
 
-Run the same Setup executable again to repair or remove an installed copy. Run a newer Setup executable to upgrade. Older portable copies can be deleted manually after you close them.
+### Debian and Ubuntu
 
-### Debian and Ubuntu x64
-
-From the download directory, install the `.deb` with APT so it can resolve runtime dependencies:
+Download a Linux `.deb` from Releases and install it with APT so dependencies can be resolved:
 
 ```sh
-sudo apt install ./cpustats_1.1.3_amd64.deb
+sudo apt install ./cpustats_VERSION_amd64.deb
 ```
 
-Reconnect the case display after installation, then open **CPUSTATS** from the application menu. The installed udev rule grants the active local desktop session access to the L280 USB display. Run CPUSTATS as your regular desktop user.
+Reconnect the L280 display after installation. The package installs a udev rule for the active desktop session. Run CPUSTATS as your regular user. Install your distribution's `adb` package to connect phones. Linux packages include the Rigbeat APK only when it was supplied during packaging.
 
-If installation identifies a running CPUSTATS process, quit it and retry. To repair the current version, add `--reinstall` to the install command. To upgrade, install the newer package. To remove it, run `sudo apt remove cpustats`.
+## Use a phone panel
 
-## Build and run
+1. On the phone, enable **Developer options → USB debugging**.
+2. Connect the phone to the PC and accept the USB debugging prompt on the phone.
+3. Open **Phone panels** in CPUSTATS. When the phone is authorized, CPUSTATS installs or updates the bundled Rigbeat app if needed and opens the panel automatically.
 
-Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or a compatible newer SDK. Then clone and build on the target OS.
+Use **Disable** or **Enable** on an individual phone to control whether CPUSTATS shows its panel. That choice persists across reconnects and restarts. **Show on phones** brings the panel to the front on enabled phones. The Wi-Fi section can connect a phone by address and, when needed, pairing code. A USB phone can also be switched to Wi-Fi from its device row.
+
+Media and shortcut keys are enabled by default. PC power controls must be turned on explicitly. The optional **Lock as panel** action puts a suitable phone into dedicated kiosk mode; the phone must have no accounts. Use **Release** to return it to normal use.
+
+## Use the case display
+
+Open **Case display** to check its connection, reconnect it, choose **Show on case**, and set **Switch every** when alternating. The default is six seconds per view. Case display rotation does not change phone-panel screens or the desktop overview.
+
+**Last updated** on Overview is the local time CPUSTATS last read the PC sensors. CPUSTATS normally reads them about once a second.
+
+## Build from source
+
+Install the [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) or a compatible newer SDK:
 
 ```sh
 git clone https://github.com/atragate/cpustats.git
 cd cpustats
+git switch phone-panels
 dotnet build CPUSTATS.sln -c Release
+dotnet test CPUSTATS.sln -c Release
 dotnet run --project CPUSTATS/CPUSTATS.csproj -c Release
 ```
 
-### Windows
+On Windows, a development build needs elevated access for some direct hardware readings; the installed build uses its sensor service. The Windows installer build requires WiX, Android platform-tools, and a Rigbeat APK. See the [build and publish notes](CPUSTATS/README.md).
 
-For CPU temperature, launch from an elevated terminal or close the app and use **Run as administrator** on the built executable. Only run one app that controls the display at a time.
-
-On supported Intel Arrow Lake-S systems, the optional **IntelMCHBAR** module can supply GPU temperature when the Intel driver does not. With PawnIO installed, run this from PowerShell before building or publishing:
-
-```powershell
-.\CPUSTATS\Windows\Get-IntelMchbar.ps1
-dotnet build CPUSTATS.sln -c Release
-```
-
-[Windows temperature setup and supported hardware](CPUSTATS/README.md#windows-temperatures)
-
-### Linux
-
-The logged-in user needs read/write access to the USB HID device. On a systemd desktop, add this udev rule before the distribution's seat rules (for example, in `/etc/udev/rules.d/70-l280-display.rules`), reload the rules, and reconnect the display:
+On Linux, the logged-in user needs access to the L280 USB HID device. A systemd desktop can use this rule before its seat rules (for example, `/etc/udev/rules.d/70-l280-display.rules`):
 
 ```udev
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5131", ATTRS{idProduct}=="2007", TAG+="uaccess"
 ```
 
-```sh
-sudo udevadm control --reload-rules
-```
-
-If i915 does not expose a temperature sensor on a supported Intel Arrow Lake-S system, see the [optional Linux GPU temperature bridge](linux/README.md).
-Install your distribution's `pciutils` package to show PCI graphics model names on Linux. If the name cannot be resolved, CPUSTATS shows the adapter's PCI ID when available.
-
-## Use CPUSTATS
-
-1. Open CPUSTATS to see live readings in **PC overview**.
-2. Open the gear to check the **Case display** connection or choose what the case shows.
-3. Select **Alternate temp and usage** to enable **Switch every**. The default is six seconds per view. This setting only changes the case display.
-4. Set **App theme** to **Match system**, **Light**, or **Dark**.
-
-**Last updated** is the local time CPUSTATS last read your PC sensors. The app normally reads the sensors about once a second, independently of how often the case display switches views.
-
-Closing the window keeps CPUSTATS running and updating the case display. From the tray, you can reopen CPUSTATS, switch the case display mode, pause or resume panel updates, reconnect the display, or quit. Pausing leaves the last frame on the panel and keeps the app’s sensor readings live. On Linux, the desktop needs a system tray with StatusNotifierItem or AppIndicator support. On GNOME, enable the AppIndicator extension before closing the window.
+Reload the rules with `sudo udevadm control --reload-rules`, then reconnect the display. For Intel i915 systems where the driver does not expose GPU temperature, see the [optional Linux temperature bridge](linux/README.md).
 
 ## Troubleshooting
 
-- **The case display is disconnected:** Check the USB connection, close any other utility that controls the case display, then choose **Settings → Reconnect**. On Linux, check HID permissions.
-- **A temperature shows a dash:** CPUSTATS could not get a reading from that sensor. Check the Windows or Linux setup above. Some drivers do not expose every temperature.
-- **The case keeps switching between temperatures and percentages:** Choose a fixed mode under **Settings → Show on case**.
+- **Case display disconnected:** Check USB, close other utilities that control the display, then choose **Case display → Reconnect**. On Linux, check HID permissions.
+- **Phone not listed or marked unauthorized:** Check its cable or ADB Wi-Fi connection, enable USB or wireless debugging, and accept the phone's authorization prompt.
+- **Phone panel app did not install:** Check the device note in **Phone panels**. A development build without a bundled APK cannot install it automatically.
+- **A reading shows a dash:** That sensor has not supplied a value. Check your hardware drivers and the [Windows sensor notes](CPUSTATS/README.md#windows-temperatures).
 
-## Development
-
-```sh
-dotnet test CPUSTATS.sln -c Release
-```
-
-See the [build and publish notes](CPUSTATS/README.md), [display protocol](docs/L280-PROTOCOL.md), and [Linux temperature bridge](linux/README.md).
+See the [display protocol](docs/L280-PROTOCOL.md) for case display details.
 
 ## License
 

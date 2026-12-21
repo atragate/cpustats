@@ -3,6 +3,39 @@
   <Style Selector="Grid.page">
     <Setter Property="Margin" Value="26,24,26,26"/>
   </Style>
+  <Style Selector="Button.navigation">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="4,0,0,0"/>
+    <Setter Property="CornerRadius" Value="0"/>
+    <Setter Property="Foreground" Value="{DynamicResource GaugeText}"/>
+    <Setter Property="HorizontalContentAlignment" Value="Left"/>
+    <Setter Property="MinHeight" Value="48"/>
+    <Setter Property="Padding" Value="28,8"/>
+    <Setter Property="FontSize" Value="16"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style Selector="Button.navigation:pointerover">
+    <Setter Property="Background" Value="{DynamicResource GaugeHover}"/>
+  </Style>
+  <Style Selector="Button.navigation.selected">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
+  </Style>
+  <Style Selector="Button.navigation.compact">
+    <Setter Property="MinHeight" Value="40"/>
+    <Setter Property="Padding" Value="11,7"/>
+    <Setter Property="BorderThickness" Value="0,0,0,3"/>
+    <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style Selector="TextBlock.navigation-label">
+    <Setter Property="Foreground" Value="{DynamicResource GaugeMuted}"/>
+    <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style Selector="TextBlock.settings-title">
+    <Setter Property="FontSize" Value="32"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
   <Style Selector="StackPanel.overview">
     <Setter Property="Spacing" Value="17"/>
   </Style>

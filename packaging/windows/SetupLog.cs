@@ -51,7 +51,7 @@ internal sealed class SetupLog : UserControl
 
     public void ApplyTheme(SetupTheme theme)
     {
-        BackColor = _text.BackColor = theme.Panel;
+        BackColor = _text.BackColor = theme.LogSurface;
         _text.ForeColor = theme.Text;
         _track.ApplyTheme(theme);
     }

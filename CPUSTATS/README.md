@@ -31,13 +31,27 @@ and registers the sensor service. The desktop app launches with the user's regul
 dotnet tool install wix --version 4.0.6 --tool-path work/wix
 $env:DOTNET_ROLL_FORWARD = 'Major'
 .\work\wix\wix.exe extension add WixToolset.Util.wixext/4.0.6
-.\packaging\windows\Build-Setup.ps1 -Version 1.1.3 -Wix work/wix/wix.exe -Output work/installer-win
+$version = ([xml](Get-Content CPUSTATS/CPUSTATS.csproj)).Project.PropertyGroup.Version
+$panelDir = 'path/to/panel-input'
+$platformTools = 'path/to/platform-tools'
+.\packaging\windows\Build-Setup.ps1 -Version $version -Wix work/wix/wix.exe `
+  -Output work/installer-win -PanelDir $panelDir -PlatformTools $platformTools
 ```
 
+`$panelDir` must contain `rigbeat-panel.apk` and `rigbeat-panel.apk.version`. The sidecar contains
+the APK's integer Android `versionCode`; raise it when the phone app changes. Keep the APK signed
+with the same key as earlier versions so ADB can update an existing installation. `$platformTools`
+must contain `adb.exe`, `AdbWinApi.dll`, and `AdbWinUsbApi.dll`.
+
 ```sh
-dotnet publish CPUSTATS/CPUSTATS.csproj -c Release -r linux-x64 --self-contained true -p:Version=1.1.3 -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o work/installer-linux
-sh packaging/linux/build-deb.sh 1.1.3 work/installer-linux/CPUSTATS work/cpustats_1.1.3_amd64.deb
+version=1.2.13 # match CPUSTATS/CPUSTATS.csproj
+dotnet publish CPUSTATS/CPUSTATS.csproj -c Release -r linux-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o work/installer-linux
+sh packaging/linux/build-deb.sh "$version" work/installer-linux/CPUSTATS "work/cpustats_${version}_amd64.deb"
 ```
+
+Set `RIGBEAT_APK` to a signed APK path before running `build-deb.sh` to include the phone app.
+Place a matching `<APK path>.version` sidecar beside it. Without `RIGBEAT_APK`, the Debian package
+does not bundle the phone app; install `adb` separately for phone connections.
 
 ### Linux telemetry and device access
 

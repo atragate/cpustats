@@ -7,4 +7,6 @@ public sealed record TelemetrySnapshot(int? CpuTemperature, int? CpuUsage, int? 
     public string? Warning { get; init; }
     public string? CpuName { get; init; }
     public string? GpuName { get; init; }
+    /// <summary>Extra readings by id (clocks, power, VRAM). Missing keys are unavailable.</summary>
+    public IReadOnlyDictionary<string, double>? Metrics { get; init; }
 }

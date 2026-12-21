@@ -36,11 +36,21 @@ public sealed class TelemetryService : IDisposable
         return new TelemetrySnapshot(ReadLinuxCpuTemperature(), ReadLinuxCpuUsage(), gpuTemperature,
             gpuUsage, ReadLinuxRamUsage())
         {
+            Metrics = ReadLinuxMetrics(),
             CpuName = _linuxCpuName ??= ReadLinuxCpuName(),
             GpuName = _linuxGpuName,
             Source = gpuCard is null ? "Linux procfs and sysfs" : "Linux procfs and GPU driver telemetry",
             Warning = gpuTemperature is null ? "GPU temperature unavailable from the current sensor backend." : null
         };
+    }
+
+    private static Dictionary<string, double>? ReadLinuxMetrics()
+    {
+        var clocks = (LinuxReadText("/proc/cpuinfo") ?? "").Split('\n')
+            .Where(line => line.StartsWith("cpu MHz", StringComparison.Ordinal))
+            .Select(line => double.TryParse(line[(line.IndexOf(':') + 1)..].Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var mhz) ? mhz : (double?)null)
+            .OfType<double>().ToArray();
+        return clocks.Length == 0 ? null : new() { ["cpu.clock"] = clocks.Max() };
     }
 
     private static string ReadLinuxCpuName()
