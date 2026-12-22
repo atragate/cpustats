@@ -3,6 +3,8 @@ using System.ServiceProcess;
 using System.Text.Json;
 using Microsoft.Win32;
 
+using CPUSTATS.Services.Phones;
+
 namespace CPUSTATS.Services;
 
 [SupportedOSPlatform("windows")]
@@ -47,6 +49,23 @@ internal sealed class WindowsSensorService : ServiceBase
         }
         catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
         catch (Exception error) { Environment.FailFast("The CPUSTATS sensor service could not publish readings.", error); }
+    }
+
+    /// <summary>Reports whether the installed sensor service is running and publishing fresh readings.</summary>
+    public static (LinkHealth Level, string Text) Probe()
+    {
+        try
+        {
+            using var controller = new ServiceController("CPUSTATSSensors");
+            return controller.Status switch
+            {
+                ServiceControllerStatus.Running when ReadLatest() is not null => (LinkHealth.Ok, "Running"),
+                ServiceControllerStatus.Running or ServiceControllerStatus.StartPending => (LinkHealth.Waiting, "Starting, no readings yet"),
+                _ => (LinkHealth.Off, "Stopped"),
+            };
+        }
+        catch (InvalidOperationException) { return (LinkHealth.Off, "Not installed"); }
+        catch (System.ComponentModel.Win32Exception) { return (LinkHealth.Off, "Not available"); }
     }
 
     public static TelemetrySnapshot? ReadLatest()

@@ -11,6 +11,7 @@
     <Border x:Name="Sidebar" Grid.Column="0" Background="{DynamicResource GaugeSidebar}"
             BorderBrush="{DynamicResource GaugeLine}" BorderThickness="0,0,1,0">
       <Grid RowDefinitions="*,Auto">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Spacing="5">
         <Button x:Name="NavOverview" Classes="navigation selected" Margin="0,18,0,0" Click="Navigate_Click" Tag="Overview">
           <StackPanel Orientation="Horizontal" Spacing="17">
@@ -48,8 +49,24 @@
           </StackPanel>
         </Button>
       </StackPanel>
+      </ScrollViewer>
       <StackPanel Grid.Row="1" Margin="22,0,22,20" Spacing="8">
-        <TextBlock Text="Theme" Classes="navigation-label" Margin="8,0,0,0"/>
+        <TextBlock Text="Services" Classes="navigation-label" Margin="8,0,0,0"/>
+        <Border Background="{DynamicResource GaugePanel}" BorderBrush="{DynamicResource GaugeLine}" BorderThickness="1" CornerRadius="11" Padding="12,10">
+          <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" RowSpacing="9" ColumnSpacing="11">
+            <Border x:Name="SensorDot" Grid.Row="0" Grid.Column="0" Width="11" Height="11" CornerRadius="6" VerticalAlignment="Center" Background="#7B8A86"/>
+            <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Sensors" FontSize="13"/>
+              <TextBlock x:Name="SensorState" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+            </StackPanel>
+            <Border x:Name="AdbDot" Grid.Row="1" Grid.Column="0" Width="11" Height="11" CornerRadius="6" VerticalAlignment="Center" Background="#7B8A86"/>
+            <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <TextBlock Text="Phones (adb)" FontSize="13"/>
+              <TextBlock x:Name="AdbState" FontSize="12" Opacity="0.7" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <TextBlock Text="Theme" Classes="navigation-label" Margin="8,8,0,0"/>
         <Border Background="{DynamicResource GaugePanel}" BorderBrush="{DynamicResource GaugeLine}" BorderThickness="1" CornerRadius="11" Padding="3">
           <Grid ColumnDefinitions="*,*,*">
             <Button x:Name="SideThemeSystem" Grid.Column="0" Classes="theme-segment" Tag="System" Click="ThemeQuick_Click"
@@ -90,6 +107,8 @@
           <Button x:Name="CompactHelp" Classes="navigation compact" Content="Help" Click="Navigate_Click" Tag="Help"/>
         </WrapPanel>
         <StackPanel x:Name="CompactTheme" IsVisible="False" Grid.Column="1" Orientation="Horizontal" Spacing="5" HorizontalAlignment="Right" VerticalAlignment="Top">
+          <Border x:Name="CompactSensorDot" Width="11" Height="11" CornerRadius="6" VerticalAlignment="Center" Margin="0,0,3,0" Background="#7B8A86"/>
+          <Border x:Name="CompactAdbDot" Width="11" Height="11" CornerRadius="6" VerticalAlignment="Center" Margin="0,0,9,0" Background="#7B8A86"/>
           <Button x:Name="ThemeSystemButton" Classes="gauge theme-quick" Tag="System" Click="ThemeQuick_Click"
                   AutomationProperties.Name="Match system theme" ToolTip.Tip="Match system theme">
             <Path Width="19" Height="19" Stroke="{DynamicResource GaugeText}" StrokeThickness="1.7" Stretch="Uniform"

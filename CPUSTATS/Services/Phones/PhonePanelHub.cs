@@ -342,6 +342,8 @@ internal sealed class PhonePanelHub : IDisposable
     public event EventHandler? Changed;
 
     public string Status { get; private set; } = "Starting…";
+    /// <summary>Whether adb and the phone link are working, for the status light.</summary>
+    public LinkHealth Health { get; private set; } = LinkHealth.Waiting;
     public IReadOnlyList<string> WifiEndpoints => _preferences.WifiEndpoints;
 
     public IReadOnlyList<PhonePanel> Panels
@@ -374,6 +376,7 @@ internal sealed class PhonePanelHub : IDisposable
         if (!_server.Start())
         {
             Status = $"Rigbeat is off: {_server.StartError}";
+            Health = LinkHealth.Off;
             RaiseChanged();
             return;
         }
@@ -509,12 +512,14 @@ internal sealed class PhonePanelHub : IDisposable
         if (!_adb.Available)
         {
             Status = "Install Android platform-tools (adb) to use Rigbeat.";
+            Health = LinkHealth.Off;
             RaiseChanged();
             return;
         }
         if (!await _adb.StartServerAsync(cancellation))
         {
             Status = "adb could not start. Close other Android tools and restart CPUSTATS.";
+            Health = LinkHealth.Off;
             RaiseChanged();
         }
 
@@ -534,6 +539,7 @@ internal sealed class PhonePanelHub : IDisposable
         if (!listing.Ok)
         {
             Status = $"adb: {listing.Message}";
+            Health = LinkHealth.Off;
             RaiseChanged();
             return;
         }
@@ -596,6 +602,7 @@ internal sealed class PhonePanelHub : IDisposable
             _ when _paused => "Phones paused while the PC is idle. They wake when you use the PC.",
             _ => $"{showing} of {enabled} enabled phone{(enabled == 1 ? "" : "s")} showing the panel.",
         };
+        Health = panels.Count == 0 || waiting > 0 ? LinkHealth.Waiting : LinkHealth.Ok;
         AnnouncePhones(panels);
         // Listeners compare what they show, so raising on every poll is cheap and never misses a change.
         RaiseChanged();
@@ -982,3 +989,6 @@ internal sealed record PhonePreferences
         catch (UnauthorizedAccessException) { return false; }
     }
 }
+
+/// <summary>State of adb and the phone link: <c>Off</c> adb is missing or failed, <c>Waiting</c> adb runs but no phone is ready, <c>Ok</c> phones are connected.</summary>
+public enum LinkHealth { Off, Waiting, Ok }

@@ -38,6 +38,7 @@ public sealed partial class MainWindow
         BuildPhoneControls(_phones);
         BuildIdleControls(_phones);
         _phones.Start();
+        StartServiceLights();
         Closed += (_, _) => _phones.Dispose();
         RenderPhones();
     }
@@ -64,6 +65,7 @@ public sealed partial class MainWindow
         if (_phones is not { } hub || _closed) return;
         var panels = hub.Panels;
         PhoneStatus.Text = hub.Status;
+        UpdateServiceLights();
         PhonesShowButton.IsEnabled = panels.Any(panel => panel.Ready && panel.Enabled);
         UpdatePhoneControls(hub);
         PhonesChanged?.Invoke(this, EventArgs.Empty);
