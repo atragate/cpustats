@@ -270,6 +270,23 @@ public sealed partial class MainWindow
 
     private void BuildPhoneControls(PhonePanelHub hub)
     {
+        foreach (var (name, hex) in PanelFeed.CompactAccents)
+        {
+            var swatch = new Button
+            {
+                Width = 32, Height = 32, CornerRadius = new(16), Padding = new(0), BorderThickness = new(2),
+                Background = Avalonia.Media.Brush.Parse(hex), Tag = hex,
+            };
+            ToolTip.SetTip(swatch, name);
+            AutomationProperties.SetName(swatch, $"Compact panel colour {name}");
+            swatch.Click += (_, _) => hub.SetCompactAccent(hex);
+            CompactColors.Children.Add(swatch);
+        }
+        CompactSwitch.IsChecked = hub.Compact;
+        CompactSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (!_updatingControls) hub.SetCompact(CompactSwitch.IsChecked == true);
+        };
         foreach (var (key, label) in PanelFeatures.Sections)
         {
             var toggle = new ToggleSwitch { Content = label, OnContent = null, OffContent = null, IsChecked = hub.Features.Enabled(key) };
@@ -296,6 +313,10 @@ public sealed partial class MainWindow
         _updatingControls = true;
         try
         {
+            CompactSwitch.IsChecked = hub.Compact;
+            CompactColorRow.IsVisible = hub.Compact;
+            foreach (var swatch in CompactColors.Children.OfType<Button>())
+                swatch.BorderBrush = (string?)swatch.Tag == hub.CompactAccent ? ThemeBrush("GaugeText") : Avalonia.Media.Brushes.Transparent;
             foreach (var (key, toggle) in _featureToggles) toggle.IsChecked = hub.Features.Enabled(key);
             if (!_sliderActive)
             {

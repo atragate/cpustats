@@ -97,7 +97,31 @@ internal sealed class PhonePanelHub : IDisposable
     private PcPolicy Policy => new(_preferences.AllowMedia, _preferences.AllowPower, Shortcuts);
 
     private string BuildLayout(bool gaming) => PanelFeed.Layout(_host, _features, _drives, gaming,
-        new PanelOptions(_preferences.AllowPower, _preferences.AllowMedia, Shortcuts.Select(shortcut => shortcut.Label).ToArray()));
+        new PanelOptions(_preferences.AllowPower, _preferences.AllowMedia, Shortcuts.Select(shortcut => shortcut.Label).ToArray(), _preferences.Compact, _preferences.CompactAccent));
+
+    /// <summary>The compact panel: CPU, RAM and GPU only. Chosen here on the PC, never from a phone.</summary>
+    public bool Compact => _preferences.Compact;
+
+    /// <summary>The compact panel's accent colour as #RRGGBB; the neutral grey unless the user picked one.</summary>
+    public string CompactAccent => _preferences.CompactAccent ?? PanelFeed.CompactDefaultAccent;
+
+    public void SetCompactAccent(string hex)
+    {
+        if (!PanelFeed.CompactAccents.Any(accent => accent.Hex == hex) || hex == CompactAccent) return;
+        _preferences = _preferences with { CompactAccent = hex };
+        _preferences.Save();
+        SetLayout(BuildLayout(_gaming));
+        RaiseChanged();
+    }
+
+    public void SetCompact(bool compact)
+    {
+        if (compact == _preferences.Compact) return;
+        _preferences = _preferences with { Compact = compact };
+        _preferences.Save();
+        SetLayout(BuildLayout(_gaming));
+        RaiseChanged();
+    }
 
     public bool AllowMedia => _preferences.AllowMedia;
     public bool AllowPower => _preferences.AllowPower;
@@ -942,6 +966,10 @@ internal sealed record PhonePreferences
     public int IdleMinutes { get; init; } = 5;
     /// <summary>Phones may send media keys, capture shortcuts and run the shortcuts below.</summary>
     public bool AllowMedia { get; init; } = true;
+    /// <summary>Show the compact CPU, RAM and GPU panel instead of the full dashboard.</summary>
+    public bool Compact { get; init; }
+    /// <summary>Accent colour of the compact panel (#RRGGBB); null is the neutral grey.</summary>
+    public string? CompactAccent { get; init; }
     /// <summary>Phones may lock, restart and shut down this PC. Off until the user turns it on.</summary>
     public bool AllowPower { get; init; }
     /// <summary>Programs phones can start. Edited by hand in this file; null means the defaults.</summary>
@@ -966,6 +994,8 @@ internal sealed record PhonePreferences
                     IdlePause = saved.IdlePause,
                     IdleMinutes = saved.IdleMinutes is >= 1 and <= 240 ? saved.IdleMinutes : 5,
                     AllowMedia = saved.AllowMedia,
+                    Compact = saved.Compact,
+                    CompactAccent = PanelFeed.CompactAccents.Any(accent => accent.Hex == saved.CompactAccent) ? saved.CompactAccent : null,
                     AllowPower = saved.AllowPower,
                     Shortcuts = saved.Shortcuts?.Where(item => !string.IsNullOrWhiteSpace(item.Label) && !string.IsNullOrWhiteSpace(item.File)).Take(12).ToList(),
                 };

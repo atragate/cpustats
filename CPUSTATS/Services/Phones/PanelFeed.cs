@@ -32,7 +32,7 @@ internal sealed class PanelFeatures
 }
 
 /// <summary>What the control screen offers, besides brightness: set from the user's policy.</summary>
-internal sealed record PanelOptions(bool Power = false, bool Media = false, IReadOnlyList<string>? ShortcutLabels = null)
+internal sealed record PanelOptions(bool Power = false, bool Media = false, IReadOnlyList<string>? ShortcutLabels = null, bool Compact = false, string? CompactAccent = null)
 {
     public IReadOnlyList<string> Shortcuts => ShortcutLabels ?? [];
 }
@@ -55,6 +55,16 @@ internal static class PanelFeed
     public static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
+    /// <summary>The compact panel's default accent, a neutral light grey.</summary>
+    public const string CompactDefaultAccent = "#C8C8C8";
+
+    /// <summary>Accent choices for the compact panel: neutral greys first, then a few colours.</summary>
+    public static readonly IReadOnlyList<(string Name, string Hex)> CompactAccents =
+    [
+        ("Grey", CompactDefaultAccent), ("White", "#F2F2F2"), ("Orange", "#FF7A1A"), ("Amber", "#FFB547"), ("Green", "#5CF06C"),
+        ("Cyan", "#4DD6FF"), ("Blue", "#4D8DFF"), ("Violet", "#C79BFF"), ("Pink", "#FF6FB5"), ("Red", "#FF5C5C"),
+    ];
+
     private const string Green = "#5CF06C", Cyan = "#4DD6FF", Violet = "#C79BFF", Amber = "#FFB547";
 
     /// <summary>Every numeric id in <c>values</c>. Missing readings are sent as null so the phone shows a dash.</summary>
@@ -64,7 +74,7 @@ internal static class PanelFeed
         "gpu.load", "gpu.temp", "gpu.clock", "gpu.power", "gpu.vram.used", "gpu.vram.total",
         "gpu.mem.dedicated", "gpu.mem.shared", "gpu.mem.shared.limit",
         "gpu.eng.3d", "gpu.eng.compute", "gpu.eng.copy", "gpu.eng.decode", "gpu.eng.video",
-        "ram.load", "ram.used", "ram.total", "ram.free",
+        "ram.load", "ram.used", "ram.total", "ram.free", "ram.cache",
         "disk.read", "disk.write",
         "net.rx", "net.tx", "net.rx.total", "net.tx.total",
         "sys.uptime", "sys.boot", "sys.procs", "cpu.cores",
@@ -183,6 +193,7 @@ internal static class PanelFeed
         options ??= new PanelOptions();
         features ??= PanelFeatures.All;
         drives ??= [];
+        if (options.Compact) return CompactLayout(title, features, gaming, options);
         var cores = Math.Clamp(Environment.ProcessorCount, 1, 64);
         var top = new List<JsonObject>();
         if (features.Enabled(PanelFeatures.Cpu))
@@ -222,6 +233,7 @@ internal static class PanelFeed
                 ["more"] = new JsonArray(
                     Stat("USED", "ram.used", "GB", "ram", decimals: 1),
                     Stat("FREE", "ram.free", "GB", "ram", decimals: 1),
+                    Stat("CACHE", "ram.cache", "GB", "ram", decimals: 1),
                     Stat("TOTAL", "ram.total", "GB", "ram", decimals: 1)),
                 ["parts"] = new JsonArray(
                     Meters("MEMORY",
@@ -273,6 +285,15 @@ internal static class PanelFeed
                     [Info("GAME", Text("NAME", "game.name"), Text("GPU", "gpu.name"))])));
         if (top.Count > 0) rows.Add(Row(2.5, top.ToArray()));
         if (middle.Count > 0) rows.Add(Row(1.2, middle.ToArray()));
+        var layout = LayoutEnvelope(title, features, options, rows);
+        // While a game is on, the whole bottom strip (log and app icons) gives its space to the FPS section.
+        if (!gaming && features.Enabled(PanelFeatures.Log)) layout["log"] = new JsonObject { ["lines"] = 4 };
+        if (!gaming && features.Enabled(PanelFeatures.Apps)) layout["apps"] = 3;
+        return Line(layout);
+    }
+
+    private static JsonObject LayoutEnvelope(string title, PanelFeatures features, PanelOptions options, JsonArray rows)
+    {
         var layout = new JsonObject
         {
             ["type"] = "layout",
@@ -287,18 +308,61 @@ internal static class PanelFeed
             ["title"] = title,
             ["orientation"] = "landscape",
             ["header"] = new JsonObject { ["icon"] = "terminal", ["clock"] = true, ["status"] = true },
-            ["theme"] = new JsonObject
+            ["theme"] = options.Compact ? CompactTheme(options.CompactAccent) : new JsonObject
             {
                 ["background"] = "#05070A", ["surface"] = "#0B0F14", ["border"] = "#242B34", ["text"] = "#F2F5F8",
                 ["muted"] = "#8A96A3", ["accent"] = Green, ["accent2"] = Cyan, ["warn"] = Amber, ["critical"] = "#FF5C5C",
             },
             ["rows"] = rows,
         };
-        // While a game is on, the whole bottom strip (log and app icons) gives its space to the FPS section.
-        if (!gaming && features.Enabled(PanelFeatures.Log)) layout["log"] = new JsonObject { ["lines"] = 4 };
-        if (!gaming && features.Enabled(PanelFeatures.Apps)) layout["apps"] = 3;
-        return Line(layout);
+        if (options.Compact) layout["compact"] = true;
+        return layout;
     }
+
+    /// <summary>
+    /// The compact panel: CPU, RAM and GPU as large rings with two readings under each, and while a game runs an FPS
+    /// banner between them. The phone draws it from <c>compact</c> tiles and has no detail screens in this mode.
+    /// </summary>
+    private static string CompactLayout(string title, PanelFeatures features, bool gaming, PanelOptions options)
+    {
+        var tiles = new List<JsonObject>();
+        if (gaming)
+            tiles.Add(new JsonObject { ["kind"] = "fps", ["id"] = "fps", ["label"] = "FPS", ["caption"] = "game.name", ["max"] = 165 });
+        if (features.Enabled(PanelFeatures.Cpu))
+            tiles.Add(CompactTile("cpu.load", "CPU", "cpu",
+                [Stat("", "cpu.temp", "°C", "temp", warn: 80, critical: 90)],
+                [Stat("Clock", "cpu.clock", "GHz", "pulse", scale: 0.001, decimals: 1), Stat("Power", "cpu.power", "W", "bolt")]));
+        if (features.Enabled(PanelFeatures.Memory))
+            tiles.Add(CompactTile("ram.load", "RAM", "ram",
+                [Stat("", "ram.used", "GB", null, of: "ram.total", decimals: 1)],
+                [Stat("Avail.", "ram.free", "GB", "ram", decimals: 1), Stat("Cache", "ram.cache", "GB", "layers", decimals: 1)]));
+        if (features.Enabled(PanelFeatures.Gpu))
+            tiles.Add(CompactTile("gpu.load", "GPU", "gpu",
+                [Stat("", "gpu.temp", "°C", "temp", warn: 80, critical: 90), Stat("VRAM", "gpu.vram.used", "GB", null, of: "gpu.vram.total", decimals: 1)],
+                [Stat("Clock", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2), Stat("Power", "gpu.power", "W", "bolt")]));
+        var rows = new JsonArray();
+        if (tiles.Count > 0) rows.Add(Row(1, tiles.ToArray()));
+        return Line(LayoutEnvelope(title, features, options, rows));
+    }
+
+    /// <summary>Neutral dark greys like the Adobe apps, with the user's accent (grey by default) for the gauges.</summary>
+    private static JsonObject CompactTheme(string? accent)
+    {
+        var color = accent is { Length: 7 } && accent[0] == '#' && accent.Skip(1).All(Uri.IsHexDigit) ? accent : CompactDefaultAccent;
+        return new JsonObject
+        {
+            ["background"] = "#1E1E1E", ["surface"] = "#2B2B2B", ["border"] = "#3C3C3C", ["text"] = "#EBEBEB",
+            ["muted"] = "#8E8E8E", ["accent"] = color, ["accent2"] = color, ["warn"] = Amber, ["critical"] = "#FF5C5C",
+        };
+    }
+
+    private static JsonObject CompactTile(string id, string label, string icon, JsonObject[] lines, JsonObject[] pills) => new()
+    {
+        ["kind"] = "compact", ["id"] = id, ["label"] = label, ["icon"] = icon, ["unit"] = "%",
+        ["warn"] = 85, ["critical"] = 95,
+        ["rows"] = new JsonArray(lines.Select(line => (JsonNode)line).ToArray()),
+        ["stats"] = new JsonArray(pills.Select(pill => (JsonNode)pill).ToArray()),
+    };
 
     public static string Values(TelemetrySnapshot snapshot, DateTimeOffset now, IReadOnlyDictionary<string, double>? system = null,
         IReadOnlyDictionary<string, string>? text = null, IReadOnlySet<string>? only = null, PhysicalDiskSample? disks = null)

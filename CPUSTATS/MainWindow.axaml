@@ -250,6 +250,19 @@
           <TextBlock Text="Phone controls" Classes="section"/>
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
             <StackPanel Spacing="3">
+              <TextBlock Text="Compact panel" FontWeight="SemiBold"/>
+              <TextBlock Classes="muted" TextWrapping="Wrap"
+                         Text="Show only CPU, RAM and GPU as large gauges, with the game's FPS while one runs. Switch it off for the full dashboard."/>
+            </StackPanel>
+            <ToggleSwitch x:Name="CompactSwitch" Grid.Column="1" VerticalAlignment="Center" OnContent="" OffContent=""
+                          AutomationProperties.Name="Compact panel"/>
+          </Grid>
+          <StackPanel x:Name="CompactColorRow" Spacing="6">
+            <TextBlock Text="Compact panel colour" FontWeight="SemiBold"/>
+            <WrapPanel x:Name="CompactColors" ItemSpacing="8" LineSpacing="8"/>
+          </StackPanel>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+            <StackPanel Spacing="3">
               <TextBlock Text="Media and shortcut keys" FontWeight="SemiBold"/>
               <TextBlock Classes="muted" TextWrapping="Wrap" Text="Play, pause, volume, screenshots, Game Bar and program shortcuts."/>
             </StackPanel>

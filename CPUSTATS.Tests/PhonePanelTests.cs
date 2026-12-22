@@ -94,6 +94,37 @@ public sealed class PhonePanelTests
     }
 
     [Fact]
+    public void CompactLayoutHasThreeGaugesInNeutralGreys()
+    {
+        var layout = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true)))!.AsObject();
+        Assert.True(layout["compact"]!.GetValue<bool>());
+        var tiles = layout["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!.AsObject()).ToList();
+        Assert.Equal(["cpu.load", "ram.load", "gpu.load"], tiles.Select(tile => tile["id"]!.GetValue<string>()));
+        Assert.All(tiles, tile => Assert.Equal("compact", tile["kind"]!.GetValue<string>()));
+        Assert.Equal("#C8C8C8", layout["theme"]!["accent"]!.GetValue<string>());
+        Assert.Null(layout["log"]);
+        Assert.Null(layout["apps"]);
+
+        var needed = PanelFeed.NeededIds(layout, "home");
+        Assert.Contains("ram.cache", needed);
+        Assert.Contains("cpu.power", needed);
+        Assert.Contains("gpu.vram.total", needed);
+    }
+
+    [Fact]
+    public void CompactLayoutUsesTheChosenAccentAndShowsFpsInGames()
+    {
+        var layout = JsonNode.Parse(PanelFeed.Layout("PC", gaming: true, options: new PanelOptions(Compact: true, CompactAccent: "#FF7A1A")))!.AsObject();
+        Assert.Equal("#FF7A1A", layout["theme"]!["accent"]!.GetValue<string>());
+        var tiles = layout["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!["kind"]!.GetValue<string>());
+        Assert.Contains("fps", tiles);
+        // Anything that is not a plain #RRGGBB falls back to grey.
+        var bad = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, CompactAccent: "red")))!;
+        Assert.Equal("#C8C8C8", bad["theme"]!["accent"]!.GetValue<string>());
+        Assert.Null(JsonNode.Parse(PanelFeed.Layout("PC"))!["compact"]);
+    }
+
+    [Fact]
     public void ValuesCarryMetricsAndSystemReadings()
     {
         var sampled = DateTimeOffset.FromUnixTimeMilliseconds(5_000_000);

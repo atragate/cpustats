@@ -59,6 +59,7 @@ internal sealed partial class SystemMetrics : IDisposable
             metrics["ram.total"] = total / 1_073_741_824.0;
             metrics["ram.free"] = (total - used) / 1_073_741_824.0;
         }
+        if (ReadCache() is { } cache) metrics["ram.cache"] = cache / 1_073_741_824.0;
 
         var now = Stopwatch.GetTimestamp();
         if (ReadNetwork() is var (received, sent))
@@ -359,6 +360,28 @@ internal sealed partial class SystemMetrics : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { return null; }
     }
 
+    /// <summary>Bytes of file cache: the system cache on Windows, "Cached" in /proc/meminfo on Linux.</summary>
+    private static long? ReadCache()
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                var info = new PerformanceInformation();
+                info.Size = (uint)Marshal.SizeOf<PerformanceInformation>();
+                return GetPerformanceInfo(out info, info.Size) ? (long)info.SystemCache * (long)info.PageSize : null;
+            }
+            foreach (var line in File.ReadLines("/proc/meminfo"))
+            {
+                var fields = line.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                if (fields.Length >= 2 && fields[0] == "Cached:" && long.TryParse(fields[1], CultureInfo.InvariantCulture, out var kilobytes))
+                    return kilobytes * 1024;
+            }
+            return null;
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or DllNotFoundException or EntryPointNotFoundException) { return null; }
+    }
+
     private sealed record DiskCounters(string Id, long Read, long Written, long? BusyMilliseconds);
 
     private IReadOnlyList<PhysicalDiskReading> ReadDisks(Dictionary<string, double> metrics, long now)
@@ -480,6 +503,15 @@ internal sealed partial class SystemMetrics : IDisposable
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] private static extern bool GlobalMemoryStatusEx(MemoryStatus status);
+    [DllImport("psapi.dll")] private static extern bool GetPerformanceInfo(out PerformanceInformation info, uint size);
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PerformanceInformation
+    {
+        public uint Size;
+        public nuint CommitTotal, CommitLimit, CommitPeak, PhysicalTotal, PhysicalAvailable, SystemCache, KernelTotal, KernelPaged, KernelNonpaged, PageSize;
+        public uint HandleCount, ProcessCount, ThreadCount;
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private sealed class MemoryStatus
