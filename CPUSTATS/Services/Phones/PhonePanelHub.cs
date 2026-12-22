@@ -189,6 +189,13 @@ internal sealed class PhonePanelHub : IDisposable
             case "action" when message["id"]?.GetValue<string>() is { } id:
                 RunAction(client, id);
                 break;
+            case "show" when ClientPanel(client) is null:
+                ShowRequested?.Invoke(this, EventArgs.Empty);
+                break;
+            case "handover" when ClientPanel(client) is null:
+                // A newer CPUSTATS, started by the user who agreed to replace this one, asks it to quit.
+                HandoverRequested?.Invoke(this, EventArgs.Empty);
+                break;
         }
     }
 
@@ -407,6 +414,15 @@ internal sealed class PhonePanelHub : IDisposable
     public event EventHandler? Changed;
 
     public string Status { get; private set; } = "Starting…";
+    /// <summary>Another CPUSTATS was started and asked this one to show its window instead.</summary>
+    public event EventHandler? ShowRequested;
+
+    /// <summary>Another CPUSTATS asked this one to quit so it can take over the phone link.</summary>
+    public event EventHandler? HandoverRequested;
+
+    /// <summary>Whether the panel port is taken by another program.</summary>
+    public bool PortBusy => _loop is null && _server.PortInUse;
+    public int Port => _server.Port;
     /// <summary>Whether adb and the phone link are working, for the status light.</summary>
     public LinkHealth Health { get; private set; } = LinkHealth.Waiting;
     public IReadOnlyList<string> WifiEndpoints => _preferences.WifiEndpoints;
@@ -781,7 +797,13 @@ internal sealed class PhonePanelHub : IDisposable
     /// <summary>The panel APK shipped with CPUSTATS, and its versionCode from the sidecar file.</summary>
     private static (string Path, int? Version)? BundledApk()
     {
-        foreach (var directory in new[] { Path.Combine(AppContext.BaseDirectory, "phone"), "/usr/share/cpustats/phone" })
+        foreach (var directory in new[]
+        {
+            Path.Combine(AppContext.BaseDirectory, "phone"),
+            // <prefix>/share beside <prefix>/bin: Flatpak (/app), AppImage and packages.
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "share", "cpustats", "phone")),
+            "/usr/share/cpustats/phone",
+        })
         {
             var apk = Path.Combine(directory, "rigbeat-panel.apk");
             if (!File.Exists(apk)) continue;

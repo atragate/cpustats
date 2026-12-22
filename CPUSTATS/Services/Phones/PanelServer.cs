@@ -39,6 +39,7 @@ internal sealed class PanelServer : IDisposable
 
     public int Port { get; private set; }
     public string? StartError { get; private set; }
+    public bool PortInUse { get; private set; }
     public event EventHandler? ClientsChanged;
 
     /// <summary>A panel sent a message the host acts on: its client id and the parsed message.</summary>
@@ -72,12 +73,15 @@ internal sealed class PanelServer : IDisposable
         {
             _listener = new TcpListener(IPAddress.Loopback, Port);
             _listener.Start();
+            PortInUse = false;
+            StartError = null;
             Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
             _ = AcceptAsync(_listener, _shutdown.Token);
             return true;
         }
         catch (SocketException error)
         {
+            PortInUse = error.SocketErrorCode == SocketError.AddressAlreadyInUse;
             StartError = error.SocketErrorCode == SocketError.AddressAlreadyInUse
                 ? $"Port {Port} is used by another app."
                 : error.Message;
@@ -290,7 +294,7 @@ internal sealed class PanelServer : IDisposable
                 if (line is null) return;
                 // Cap the line length so a misbehaving peer can't grow memory.
                 if (line.Length > 16_384) continue;
-                if (line.Contains("\"type\":\"action\"", StringComparison.Ordinal) || line.Contains("\"type\":\"brightness\"", StringComparison.Ordinal) || line.Contains("\"type\":\"feature\"", StringComparison.Ordinal))
+                if (line.Contains("\"type\":\"action\"", StringComparison.Ordinal) || line.Contains("\"type\":\"brightness\"", StringComparison.Ordinal) || line.Contains("\"type\":\"feature\"", StringComparison.Ordinal) || line.Contains("\"type\":\"handover\"", StringComparison.Ordinal) || line.Contains("\"type\":\"show\"", StringComparison.Ordinal))
                 {
                     try { if (System.Text.Json.Nodes.JsonNode.Parse(line) is System.Text.Json.Nodes.JsonObject message) Received?.Invoke(client.Id, message); }
                     catch (System.Text.Json.JsonException) { }

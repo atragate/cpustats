@@ -33,6 +33,8 @@ internal sealed partial class Adb
         {
             Path.Combine(AppContext.BaseDirectory, "platform-tools", name),
             Path.Combine(AppContext.BaseDirectory, name),
+            // Linux packages keep the bundled adb in <prefix>/lib/cpustats, beside <prefix>/bin.
+            Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "lib", "cpustats", "platform-tools", name)),
         };
         foreach (var variable in new[] { "ANDROID_HOME", "ANDROID_SDK_ROOT" })
             if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } sdk)

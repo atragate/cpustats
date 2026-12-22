@@ -35,9 +35,12 @@ public sealed partial class MainWindow
         var version = Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "";
         _phones = new PhonePanelHub(Environment.MachineName, $"CPUSTATS {version}".Trim());
         _phones.Changed += (_, _) => QueuePhoneRender();
+        _phones.ShowRequested += (_, _) => Dispatcher.UIThread.Post(() => (Avalonia.Application.Current as App)?.ShowWindow(null, EventArgs.Empty));
+        _phones.HandoverRequested += (_, _) => Dispatcher.UIThread.Post(() => (Avalonia.Application.Current as App)?.Quit(null, EventArgs.Empty));
         BuildPhoneControls(_phones);
         BuildIdleControls(_phones);
         _phones.Start();
+        CheckPortBusy();
         StartServiceLights();
         Closed += (_, _) => _phones.Dispose();
         RenderPhones();

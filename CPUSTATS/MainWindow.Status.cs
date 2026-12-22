@@ -31,8 +31,13 @@ public sealed partial class MainWindow
     {
         if (!OperatingSystem.IsWindows() || _sensorProbeRunning || _closed) return;
         _sensorProbeRunning = true;
+#if WINDOWS
         try { _sensorLight = await Task.Run(WindowsSensorService.Probe); }
         finally { _sensorProbeRunning = false; }
+#else
+        await Task.CompletedTask;
+        _sensorProbeRunning = false;
+#endif
         UpdateServiceLights();
     }
 

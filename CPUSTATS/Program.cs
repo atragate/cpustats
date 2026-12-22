@@ -30,6 +30,9 @@ internal static class Program
         try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         finally { showRequest.Unregister(null); }
 #else
+        // Another copy may run outside this sandbox, where the mutex can't see it: ask it over the phone port.
+        if (!args.Contains("--tray") && Services.Phones.PortOwnerFinder.ShowRunning(Services.Phones.PanelServer.DefaultPort,
+                System.Reflection.Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "")) return;
         if (firstInstance) BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
 #endif
     }

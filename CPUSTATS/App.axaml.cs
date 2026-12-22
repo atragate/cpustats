@@ -172,14 +172,52 @@ public sealed class App : Application
         };
     }
 
-    private static void HideWindowOnClose(object? sender, WindowClosingEventArgs e)
+    private void HideWindowOnClose(object? sender, WindowClosingEventArgs e)
     {
         if (e.CloseReason != WindowCloseReason.WindowClosing || sender is not Window window)
             return;
 
         e.Cancel = true;
+#if WINDOWS
         window.Hide();
+#else
+        _ = HideOrQuitAsync(window);
+#endif
     }
+
+#if !WINDOWS
+    // Without a tray host (GNOME without the AppIndicator extension, or a sandbox that can't reach it) a hidden
+    // window could never be brought back, so closing quits instead.
+    private async Task HideOrQuitAsync(Window window)
+    {
+        if (!OperatingSystem.IsLinux() || await TrayHostAvailableAsync()) window.Hide();
+        else Quit(null, EventArgs.Empty);
+    }
+
+    private static async Task<bool> TrayHostAvailableAsync()
+    {
+        try
+        {
+            if (Tmds.DBus.Protocol.Address.Session is not { } address) return false;
+            using var connection = new Tmds.DBus.Protocol.Connection(address);
+            await connection.ConnectAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(2));
+            return await connection.CallMethodAsync(NameHasOwner(connection, "org.kde.StatusNotifierWatcher"),
+                (message, _) => message.GetBodyReader().ReadBool(), (object?)null).WaitAsync(TimeSpan.FromSeconds(2));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static Tmds.DBus.Protocol.MessageBuffer NameHasOwner(Tmds.DBus.Protocol.Connection connection, string name)
+    {
+        using var writer = connection.GetMessageWriter();
+        writer.WriteMethodCallHeader("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner", "s");
+        writer.WriteString(name);
+        return writer.CreateMessage();
+    }
+#endif
 
     internal void ShowWindow(object? sender, EventArgs e)
     {
@@ -194,7 +232,7 @@ public sealed class App : Application
         window.Activate();
     }
 
-    private void Quit(object? sender, EventArgs e)
+    internal void Quit(object? sender, EventArgs e)
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
