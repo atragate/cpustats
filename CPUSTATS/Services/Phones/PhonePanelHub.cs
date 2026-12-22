@@ -33,6 +33,7 @@ internal sealed class PhonePanelHub : IDisposable
     private const string AdminReceiver = Package + "/.KioskAdminReceiver";
     private const string ControlReceiver = Package + "/.ControlReceiver";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan ServerRestartInterval = TimeSpan.FromMinutes(2);
     private static readonly TimeSpan WifiRetryInterval = TimeSpan.FromSeconds(15);
     private static readonly TimeSpan RelaunchAfter = TimeSpan.FromSeconds(12);
     private static readonly TimeSpan RelaunchInterval = TimeSpan.FromSeconds(30);
@@ -46,6 +47,7 @@ internal sealed class PhonePanelHub : IDisposable
     private PhonePreferences _preferences = PhonePreferences.Load();
     private IReadOnlyList<AdbDevice> _devices = [];
     private DateTimeOffset _lastWifiAttempt = DateTimeOffset.MinValue;
+    private DateTimeOffset _lastServerRestart = DateTimeOffset.MinValue;
     private readonly SystemMetrics _system = new();
     private readonly AlertTracker _alerts = new();
     private sealed record SystemSample(IReadOnlyDictionary<string, double> Readings, PhysicalDiskSample? Disks);
@@ -537,6 +539,18 @@ internal sealed class PhonePanelHub : IDisposable
         }
 
         var devices = Adb.ParseDevices(listing.Output);
+        // Windows can see a phone on USB while a long-running adb server lists nothing, for example after an
+        // update or a driver change. Restart the server, but not more than once every two minutes.
+        if (devices.All(device => device.Wireless) && DateTimeOffset.Now - _lastServerRestart >= ServerRestartInterval
+            && await Adb.UsbAdbInterfacePresentAsync(cancellation))
+        {
+            _lastServerRestart = DateTimeOffset.Now;
+            if (await _adb.RestartServerAsync(cancellation))
+            {
+                listing = await _adb.RunAsync(null, cancellation, "devices", "-l");
+                if (listing.Ok) devices = Adb.ParseDevices(listing.Output);
+            }
+        }
         _devices = devices;
         foreach (var gone in _tracks.Keys.Where(serial => devices.All(device => device.Serial != serial || !device.Ready)))
             _tracks.TryRemove(gone, out _);

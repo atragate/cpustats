@@ -69,6 +69,40 @@ internal sealed partial class Adb
         }
     }
 
+    /// <summary>Stops and starts the adb server. A server that has gone stale keeps listing no devices until it is restarted.</summary>
+    public async Task<bool> RestartServerAsync(CancellationToken cancellation)
+    {
+        if (Executable is null) return false;
+        await RunAsync(null, new[] { "kill-server" }, TimeSpan.FromSeconds(8), cancellation);
+        return await StartServerAsync(cancellation);
+    }
+
+    /// <summary>True when Windows reports a connected phone with an ADB interface.</summary>
+    public static async Task<bool> UsbAdbInterfacePresentAsync(CancellationToken cancellation)
+    {
+        if (!OperatingSystem.IsWindows()) return false;
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo("pnputil.exe")
+            {
+                ArgumentList = { "/enum-devices", "/connected", "/class", "AndroidUsbDeviceClass" },
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            });
+            if (process is null) return false;
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+            timeout.CancelAfter(TimeSpan.FromSeconds(8));
+            var output = await process.StandardOutput.ReadToEndAsync(timeout.Token);
+            await process.WaitForExitAsync(timeout.Token);
+            return output.Contains("USB\\VID_", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception error) when (error is Win32Exception or InvalidOperationException or OperationCanceledException && !cancellation.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     public Task<AdbResult> RunAsync(string? serial, CancellationToken cancellation, params string[] arguments) =>
         RunAsync(serial, arguments, DefaultTimeout, cancellation);
 
