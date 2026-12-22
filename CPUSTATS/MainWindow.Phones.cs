@@ -196,7 +196,7 @@ public sealed partial class MainWindow
 
     private static string Describe(PhonePanel panel) =>
         $"{panel.Identity}|{panel.Name}|{panel.State}|{panel.Usb}|{panel.Wifi}|{panel.Showing}|{panel.Kiosk}|{panel.Enabled}|" +
-        $"{panel.Client?.Battery}|{panel.Client?.Charging}|{panel.Client?.BatteryTemperature:0}|{panel.Note}|{panel.Brightness:0.00}";
+        $"{panel.Client?.Battery}|{panel.Client?.Charging}|{panel.Client?.BatteryTemperature:0}|{panel.Note}|{panel.Brightness:0.00}|{panel.SystemBrightness:0.00}";
 
     private Button Action(string label, Func<Task> run, string? tip = null)
     {
@@ -352,13 +352,13 @@ public sealed partial class MainWindow
     {
         var slider = new Slider
         {
-            Minimum = 5, Maximum = 100, Width = 170, Value = (panel.Brightness ?? 1) * 100,
+            Minimum = 5, Maximum = 100, Width = 170, Value = (panel.Brightness ?? panel.SystemBrightness ?? 1) * 100,
             VerticalAlignment = VerticalAlignment.Center,
         };
         AutomationProperties.SetName(slider, $"Brightness of {panel.Name}");
         var value = new TextBlock
         {
-            Text = panel.Brightness is { } level ? $"{level * 100:0}%" : "Auto", MinWidth = 40,
+            Text = (panel.Brightness ?? panel.SystemBrightness) is { } level ? $"{level * 100:0}%" : "Auto", MinWidth = 40,
             VerticalAlignment = VerticalAlignment.Center, Classes = { "muted" },
         };
         slider.PropertyChanged += (_, change) =>

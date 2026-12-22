@@ -141,13 +141,33 @@ internal sealed partial class SystemMetrics : IDisposable
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        // Client Intel CPUs report the integrated graphics as the "uncore" RAPL domain.
+        try
+        {
+            const string uncore = "/sys/class/powercap/intel-rapl:0:1";
+            if (File.Exists(uncore + "/energy_uj") && File.ReadAllText(uncore + "/name").Trim() == "uncore"
+                && long.TryParse(File.ReadAllText(uncore + "/energy_uj"), out var graphics))
+            {
+                var now = Stopwatch.GetTimestamp();
+                if (_graphicsEnergy is { } before && now > _graphicsEnergyAt && graphics >= before)
+                    metrics["gpu.power"] = (graphics - before) / 1e6 / Stopwatch.GetElapsedTime(_graphicsEnergyAt, now).TotalSeconds;
+                _graphicsEnergy = graphics;
+                _graphicsEnergyAt = now;
+            }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         if (ReadGpuFrequency() is { } gpuMhz) metrics["gpu.clock"] = gpuMhz;
+        ReadLinuxGpuMemory(metrics);
         if (cores) ReadLinuxCores(metrics);
 #endif
     }
 
 #if !WINDOWS
     private long[]? _coreBusy, _coreTotal;
+    private long? _graphicsEnergy;
+    private (double Shared, double Dedicated)? _gpuMemory;
+    private long _gpuMemoryAt;
+    private long _graphicsEnergyAt;
 
     /// <summary>Per-core load from /proc/stat and clock from cpufreq.</summary>
     private void ReadLinuxCores(Dictionary<string, double> metrics)
@@ -180,9 +200,89 @@ internal sealed partial class SystemMetrics : IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
     }
 
+    /// <summary>
+    /// GPU memory in use, summed from the DRM client files each process exposes (i915, xe and amdgpu). Only the
+    /// processes this user can read are counted, and a sandbox hides the rest, so it is skipped there.
+    /// </summary>
+    private void ReadLinuxGpuMemory(Dictionary<string, double> metrics)
+    {
+        const double Gb = 1024.0 * 1024 * 1024;
+        if (File.Exists("/.flatpak-info")) return;
+        var now = Stopwatch.GetTimestamp();
+        if (_gpuMemory is null || Stopwatch.GetElapsedTime(_gpuMemoryAt, now).TotalSeconds >= 4)
+        {
+            _gpuMemoryAt = now;
+            double shared = 0, dedicated = 0;
+            var seen = new HashSet<(string Process, string Client)>();
+            try
+            {
+                foreach (var process in Directory.EnumerateDirectories("/proc"))
+                {
+                    var id = Path.GetFileName(process);
+                    if (!int.TryParse(id, out _)) continue;
+                    try
+                    {
+                        foreach (var descriptor in Directory.EnumerateFileSystemEntries(Path.Combine(process, "fd")))
+                        {
+                            if (new FileInfo(descriptor).LinkTarget?.StartsWith("/dev/dri/", StringComparison.Ordinal) != true) continue;
+                            string[] lines;
+                            try { lines = File.ReadAllLines(Path.Combine(process, "fdinfo", Path.GetFileName(descriptor))); }
+                            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { continue; }
+                            var client = lines.FirstOrDefault(line => line.StartsWith("drm-client-id:", StringComparison.Ordinal))?.Split(':')[1].Trim();
+                            if (client is null || !seen.Add((id, client))) continue;
+                            foreach (var line in lines)
+                            {
+                                var colon = line.IndexOf(':');
+                                if (colon < 0) continue;
+                                var key = line[..colon];
+                                var isShared = key is "drm-resident-system0" or "drm-resident-gtt" or "drm-memory-gtt";
+                                var isDedicated = key is "drm-resident-vram0" or "drm-memory-vram";
+                                if (!isShared && !isDedicated) continue;
+                                var parts = line[(colon + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                                if (parts.Length == 0 || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var amount)) continue;
+                                var bytes = amount * (parts.Length > 1 ? parts[1] switch { "KiB" => 1024.0, "MiB" => 1048576.0, "GiB" => Gb, _ => 1.0 } : 1.0);
+                                if (isShared) shared += bytes; else dedicated += bytes;
+                            }
+                        }
+                    }
+                    catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+                }
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            _gpuMemory = (shared, dedicated);
+        }
+
+        var (sharedBytes, dedicatedBytes) = _gpuMemory.Value;
+        double? dedicatedTotal = null;
+        try
+        {
+            foreach (var card in Directory.EnumerateDirectories("/sys/class/drm", "card?"))
+                if (File.Exists(Path.Combine(card, "device", "mem_info_vram_total"))
+                    && double.TryParse(File.ReadAllText(Path.Combine(card, "device", "mem_info_vram_total")), NumberStyles.Float, CultureInfo.InvariantCulture, out var vram) && vram > 0)
+                { dedicatedTotal = vram; break; }
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+
+        // Shared graphics memory can use up to half of system RAM, as on Windows.
+        string? memTotal = null;
+        try
+        {
+            memTotal = File.ReadLines("/proc/meminfo").FirstOrDefault(line => line.StartsWith("MemTotal:", StringComparison.Ordinal))?
+                .Split(' ', StringSplitOptions.RemoveEmptyEntries).ElementAtOrDefault(1);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+        if (!double.TryParse(memTotal, NumberStyles.Float, CultureInfo.InvariantCulture, out var memKb)) return;
+        var sharedLimit = memKb * 1024 / 2;
+        metrics["gpu.mem.shared"] = sharedBytes / Gb;
+        metrics["gpu.mem.shared.limit"] = sharedLimit / Gb;
+        if (dedicatedTotal is { } total) metrics["gpu.mem.dedicated"] = dedicatedBytes / Gb;
+        metrics["gpu.vram.used"] = (sharedBytes + dedicatedBytes) / Gb;
+        metrics["gpu.vram.total"] = (sharedLimit + (dedicatedTotal ?? 0)) / Gb;
+    }
+
     private static double? ReadGpuFrequency()
     {
-        string[] candidates = ["gt_cur_freq_mhz", "device/tile0/gt0/freq0/cur_freq", "gt/gt0/rps_cur_freq_mhz"];
+        string[] candidates = ["gt_cur_freq_mhz", "device/tile0/gt0/freq0/cur_freq", "gt/gt0/rps_cur_freq_mhz", "gt/gt0/rps_act_freq_mhz"];
         try
         {
             foreach (var card in Directory.EnumerateDirectories("/sys/class/drm", "card?"))

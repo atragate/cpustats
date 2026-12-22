@@ -14,7 +14,8 @@ internal sealed record PhonePanel(
     PanelClientInfo? Client,
     string? Note,
     double? Brightness = null,
-    bool Enabled = true)
+    bool Enabled = true,
+    double? SystemBrightness = null)
 {
     public bool Ready => State == "device";
     public bool Showing => Client is not null;
@@ -382,7 +383,10 @@ internal sealed class PhonePanelHub : IDisposable
     public void SetBrightnessAll(double? level)
     {
         level = Clamp(level);
-        _preferences = _preferences with { DefaultBrightness = level, Brightness = new Dictionary<string, double>() };
+        var map = new Dictionary<string, double>();
+        if (level is { } value)
+            foreach (var panel in Panels) map[panel.Identity] = value;
+        _preferences = _preferences with { DefaultBrightness = level, Brightness = map };
         _preferences.Save();
         _server.Broadcast(PanelFeed.Command("brightness", level ?? -1));
         RaiseChanged();
@@ -391,12 +395,16 @@ internal sealed class PhonePanelHub : IDisposable
     private static double? Clamp(double? level) => level is { } value ? Math.Clamp(value, 0.05, 1.0) : null;
 
     private double? BrightnessFor(string identity) =>
-        _preferences.Brightness.TryGetValue(identity, out var level) ? level : _preferences.DefaultBrightness;
+        _preferences.Brightness.TryGetValue(identity, out var level) ? level : null;
 
-    /// <summary>A phone that just connected gets the brightness the user chose for it.</summary>
+    /// <summary>
+    /// A phone that just connected keeps its own brightness: the panel is told to follow the phone's setting, and
+    /// the slider takes the phone's current value. A level chosen earlier is dropped, so it never overrides the phone.
+    /// </summary>
     private void ApplyBrightness()
     {
         var clients = _server.Clients;
+        var cleared = false;
         lock (_brightnessSent)
         {
             _brightnessSent.RemoveWhere(id => clients.All(client => client.Id != id));
@@ -404,10 +412,18 @@ internal sealed class PhonePanelHub : IDisposable
             {
                 if (client.Serial.Length == 0 || !_brightnessSent.Add(client.Id)) continue;
                 var identity = _tracks.TryGetValue(client.Serial, out var track) && track.Identity is { } id ? id : client.Serial;
-                if (BrightnessFor(identity) is { } level)
-                    _server.SendTo([client.Serial], PanelFeed.Command("brightness", level));
+                if (_preferences.Brightness.ContainsKey(identity))
+                {
+                    var map = new Dictionary<string, double>(_preferences.Brightness);
+                    map.Remove(identity);
+                    _preferences = _preferences with { Brightness = map };
+                    cleared = true;
+                }
+                _server.SendTo([client.Serial], PanelFeed.Command("brightness", -1));
+                if (track is not null) track.BrightnessAt = DateTimeOffset.MinValue;
             }
         }
+        if (cleared) _preferences.Save();
     }
 
     /// <summary>Raised on a background thread whenever the phone list or a phone's state changes.</summary>
@@ -444,7 +460,8 @@ internal sealed class PhonePanelHub : IDisposable
                     _notes.TryGetValue(group.Key, out var note);
                     return new PhonePanel(group.Key, name, serials, group.Any(device => !device.Wireless),
                         group.Any(device => device.Wireless), best.State, client, note, BrightnessFor(group.Key),
-                        !_preferences.DisabledPhones.Contains(group.Key));
+                        !_preferences.DisabledPhones.Contains(group.Key),
+                        serials.Select(serial => _tracks.TryGetValue(serial, out var found) ? found.SystemBrightness : null).FirstOrDefault(level => level.HasValue));
                 })
                 .OrderBy(panel => panel.Name, StringComparer.CurrentCultureIgnoreCase)
                 .ToArray();
@@ -657,6 +674,8 @@ internal sealed class PhonePanelHub : IDisposable
             foreach (var other in group.Where(device => device != primary))
                 _tracks[other.Serial].Provisioned = false;
             var track = _tracks[primary.Serial];
+            if (!track.Busy && DateTimeOffset.Now - track.BrightnessAt >= TimeSpan.FromSeconds(10) && BrightnessFor(group.Key) is null)
+                work.Add(ReadSystemBrightnessAsync(primary.Serial, track, cancellation));
             if (track.Busy || _paused || _preferences.DisabledPhones.Contains(group.Key)) continue;
             if (!track.Provisioned)
                 work.Add(Guarded(track, () => ProvisionAsync(primary, track, cancellation)));
@@ -703,6 +722,28 @@ internal sealed class PhonePanelHub : IDisposable
     {
         var result = await _adb.RunAsync(device.Serial, cancellation, "shell", "getprop", "ro.serialno");
         track.Identity = result.Ok && result.Output.Trim() is { Length: > 0 } id ? id : device.Serial;
+        await ReadSystemBrightnessAsync(device.Serial, track, cancellation);
+    }
+
+    /// <summary>Reads the phone's current screen brightness, so the slider starts where the phone is.</summary>
+    private async Task ReadSystemBrightnessAsync(string serial, DeviceTrack track, CancellationToken cancellation)
+    {
+        track.BrightnessAt = DateTimeOffset.Now;
+        double? level = null;
+        var modern = await _adb.RunAsync(serial, cancellation, "shell", "settings", "get", "system", "screen_brightness_float");
+        if (modern.Ok && double.TryParse(modern.Output.Trim(), System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture, out var fraction) && fraction is >= 0 and <= 1)
+            level = fraction;
+        else
+        {
+            var legacy = await _adb.RunAsync(serial, cancellation, "shell", "settings", "get", "system", "screen_brightness");
+            if (legacy.Ok && int.TryParse(legacy.Output.Trim(), out var raw) && raw >= 0) level = raw / 255.0;
+        }
+        if (level is not { } found) return;
+        found = Math.Clamp(found, 0.05, 1.0);
+        if (track.SystemBrightness is { } before && Math.Abs(before - found) < 0.005) return;
+        track.SystemBrightnessBox = found;
+        RaiseChanged();
     }
 
     private bool NeedsRelaunch(string serial, DeviceTrack track)
@@ -1007,6 +1048,10 @@ internal sealed class PhonePanelHub : IDisposable
         public volatile bool Provisioned, Busy;
         public DateTimeOffset LastLaunch = DateTimeOffset.MinValue;
         public DateTimeOffset LastSeenShowing = DateTimeOffset.Now;
+        /// <summary>The phone's own screen brightness (0.05–1), read over adb, and when.</summary>
+        public volatile object? SystemBrightnessBox;
+        public double? SystemBrightness => SystemBrightnessBox as double?;
+        public DateTimeOffset BrightnessAt = DateTimeOffset.MinValue;
     }
 }
 
