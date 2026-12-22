@@ -65,6 +65,13 @@ public sealed partial class MainWindow
         if (_phones is not { } hub || _closed) return;
         var panels = hub.Panels;
         PhoneStatus.Text = hub.Status;
+        PhoneHealthDot.Fill = hub.Health switch
+        {
+            LinkHealth.Ok => ThemeBrush("GaugeCpu"),
+            LinkHealth.Waiting => ThemeBrush("GaugeNotice"),
+            _ => Avalonia.Media.Brush.Parse("#E5484D"),
+        };
+        PhoneEmpty.IsVisible = panels.Count == 0;
         UpdateServiceLights();
         PhonesShowButton.IsEnabled = panels.Any(panel => panel.Ready && panel.Enabled);
         UpdatePhoneControls(hub);
@@ -79,7 +86,7 @@ public sealed partial class MainWindow
         PhoneList.Children.Clear();
         foreach (var panel in panels)
         {
-            PhoneList.Children.Add(new Border { Height = 1, Background = ThemeBrush("GaugeLine") });
+            if (PhoneList.Children.Count > 0) PhoneList.Children.Add(new Border { Height = 1, Background = ThemeBrush("GaugeLine"), Opacity = 0.6 });
             PhoneList.Children.Add(PhoneRow(hub, panel));
         }
 
@@ -270,7 +277,15 @@ public sealed partial class MainWindow
 
     private void BuildPhoneControls(PhonePanelHub hub)
     {
-        foreach (var (name, hex) in PanelFeed.CompactAccents)
+        AccentSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (!_updatingControls) hub.SetAccentOn(AccentSwitch.IsChecked == true);
+        };
+        LightThemeSwitch.IsCheckedChanged += (_, _) =>
+        {
+            if (!_updatingControls) hub.SetLight(LightThemeSwitch.IsChecked == true);
+        };
+        foreach (var (name, hex) in PanelFeed.Accents)
         {
             var swatch = new Button
             {
@@ -278,15 +293,10 @@ public sealed partial class MainWindow
                 Background = Avalonia.Media.Brush.Parse(hex), Tag = hex,
             };
             ToolTip.SetTip(swatch, name);
-            AutomationProperties.SetName(swatch, $"Compact panel colour {name}");
-            swatch.Click += (_, _) => hub.SetCompactAccent(hex);
+            AutomationProperties.SetName(swatch, $"Accent colour {name}");
+            swatch.Click += (_, _) => hub.SetAccent(hex);
             CompactColors.Children.Add(swatch);
         }
-        CompactSwitch.IsChecked = hub.Compact;
-        CompactSwitch.IsCheckedChanged += (_, _) =>
-        {
-            if (!_updatingControls) hub.SetCompact(CompactSwitch.IsChecked == true);
-        };
         foreach (var (key, label) in PanelFeatures.Sections)
         {
             var toggle = new ToggleSwitch { Content = label, OnContent = null, OffContent = null, IsChecked = hub.Features.Enabled(key) };
@@ -309,15 +319,23 @@ public sealed partial class MainWindow
 
     private void UpdatePhoneControls(PhonePanelHub hub)
     {
-        PhoneControls.IsVisible = hub.PhonesShowing > 0;
         _updatingControls = true;
         try
         {
-            CompactSwitch.IsChecked = hub.Compact;
-            CompactColorRow.IsVisible = hub.Compact;
+            foreach (var option in new[] { LayoutFullButton, LayoutRingsButton, LayoutRowsButton, LayoutBoldButton })
+                option.IsChecked = (string?)option.Tag == hub.LayoutMode;
+            CompactOldNote.IsVisible = hub.Compact;
             foreach (var swatch in CompactColors.Children.OfType<Button>())
-                swatch.BorderBrush = (string?)swatch.Tag == hub.CompactAccent ? ThemeBrush("GaugeText") : Avalonia.Media.Brushes.Transparent;
-            foreach (var (key, toggle) in _featureToggles) toggle.IsChecked = hub.Features.Enabled(key);
+                swatch.BorderBrush = ((string?)swatch.Tag == hub.Accent || ((string?)swatch.Tag == PanelFeed.RingsDefaultAccent && hub.Accent == PanelFeed.LightDefaultAccent)) ? ThemeBrush("GaugeText") : Avalonia.Media.Brushes.Transparent;
+            LightThemeSwitch.IsChecked = hub.Light;
+            AccentSwitch.IsChecked = hub.AccentOn;
+            CompactColors.IsVisible = hub.AccentOn;
+            foreach (var (key, toggle) in _featureToggles)
+            {
+                toggle.IsChecked = hub.Features.Enabled(key);
+                // The compact layouts only draw CPU, GPU and memory, so the other sections are hidden there.
+                toggle.IsVisible = !hub.Compact || key is PanelFeatures.Cpu or PanelFeatures.Gpu or PanelFeatures.Memory;
+            }
             if (!_sliderActive)
             {
                 AllBrightness.Value = (hub.DefaultBrightness ?? 1) * 100;
@@ -378,6 +396,25 @@ public sealed partial class MainWindow
         if (now - _lastBrightnessSend < 120) return false;
         _lastBrightnessSend = now;
         return true;
+    }
+
+    private void LayoutMode_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is RadioButton { Tag: string mode }) _phones?.SetLayoutMode(mode);
+    }
+
+    private void PhoneTab_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tab }) return;
+        foreach (var (button, panel, key) in new[]
+        {
+            (PhoneTabDevices, PhonePanelDevices, "Devices"), (PhoneTabLook, PhonePanelLook, "Look"),
+            (PhoneTabControls, PhonePanelControls, "Controls"), (PhoneTabWifi, PhonePanelWifi, "Wifi"),
+        })
+        {
+            button.Classes.Set("selected", tab == key);
+            panel.IsVisible = tab == key;
+        }
     }
 
     private void AllBrightnessAuto_Click(object? sender, RoutedEventArgs e) => _phones?.SetBrightnessAll(null);

@@ -75,7 +75,10 @@ internal sealed class PhonePanelHub : IDisposable
         _drives = SystemMetrics.DriveNames();
         var layoutLine = BuildLayout(false);
         _layout = ParseLayout(layoutLine);
+        var compactLine = _preferences.Compact ? BuildLayout(false, true) : null;
+        _compactLayout = compactLine is null ? null : ParseLayout(compactLine);
         _server = new PanelServer(PanelFeed.Hello(host, app), layoutLine) { NeededFor = NeededForView };
+        _server.SetLayouts(layoutLine, compactLine);
         _server.ViewChanged += OnViewChanged;
         _server.Received += OnPhoneMessage;
         _server.ClientsChanged += (_, _) =>
@@ -96,30 +99,58 @@ internal sealed class PhonePanelHub : IDisposable
 
     private PcPolicy Policy => new(_preferences.AllowMedia, _preferences.AllowPower, Shortcuts);
 
-    private string BuildLayout(bool gaming) => PanelFeed.Layout(_host, _features, _drives, gaming,
-        new PanelOptions(_preferences.AllowPower, _preferences.AllowMedia, Shortcuts.Select(shortcut => shortcut.Label).ToArray(), _preferences.Compact, _preferences.CompactAccent));
+    private string BuildLayout(bool gaming, bool compact = false) => PanelFeed.Layout(_host, _features, _drives, gaming,
+        new PanelOptions(_preferences.AllowPower, _preferences.AllowMedia, Shortcuts.Select(shortcut => shortcut.Label).ToArray(), compact, _preferences.Accent, _preferences.CompactDesign, _preferences.Light, _preferences.AccentOn));
 
-    /// <summary>The compact panel: CPU, RAM and GPU only. Chosen here on the PC, never from a phone.</summary>
+    /// <summary>Which layout the phones show: <c>full</c>, or a compact design (<c>rings</c>, <c>rows</c>, <c>bold</c>). Chosen here on the PC, never from a phone.</summary>
+    public string LayoutMode => _preferences.Compact ? _preferences.CompactDesign : "full";
+
     public bool Compact => _preferences.Compact;
 
-    /// <summary>The compact panel's accent colour as #RRGGBB; the neutral grey unless the user picked one.</summary>
-    public string CompactAccent => _preferences.CompactAccent ?? PanelFeed.CompactDefaultAccent;
-
-    public void SetCompactAccent(string hex)
+    public void SetLayoutMode(string mode)
     {
-        if (!PanelFeed.CompactAccents.Any(accent => accent.Hex == hex) || hex == CompactAccent) return;
-        _preferences = _preferences with { CompactAccent = hex };
+        var compact = mode != "full" && PanelFeed.Designs.Contains(mode);
+        var design = compact ? mode : _preferences.CompactDesign;
+        if (compact == _preferences.Compact && design == _preferences.CompactDesign) return;
+        _preferences = _preferences with { Compact = compact, CompactDesign = design };
         _preferences.Save();
-        SetLayout(BuildLayout(_gaming));
+        SetLayout(_gaming);
         RaiseChanged();
     }
 
-    public void SetCompact(bool compact)
+    /// <summary>The accent colour as #RRGGBB for the full dashboard and every compact design, or null for each layout's own colours.</summary>
+    public string Accent => _preferences.Accent ?? PanelFeed.RingsDefaultAccent;
+
+    /// <summary>The light theme for every layout; dark is the default.</summary>
+    public bool Light => _preferences.Light;
+
+    public void SetLight(bool light)
     {
-        if (compact == _preferences.Compact) return;
-        _preferences = _preferences with { Compact = compact };
+        if (light == _preferences.Light) return;
+        _preferences = _preferences with { Light = light };
         _preferences.Save();
-        SetLayout(BuildLayout(_gaming));
+        SetLayout(_gaming);
+        RaiseChanged();
+    }
+
+    /// <summary>True: one accent colour styles every layout. False: each section keeps its own colours.</summary>
+    public bool AccentOn => _preferences.AccentOn;
+
+    public void SetAccentOn(bool on)
+    {
+        if (on == _preferences.AccentOn) return;
+        _preferences = _preferences with { AccentOn = on };
+        _preferences.Save();
+        SetLayout(_gaming);
+        RaiseChanged();
+    }
+
+    public void SetAccent(string? hex)
+    {
+        if (hex is null || !PanelFeed.Accents.Any(accent => accent.Hex == hex) || hex == Accent) return;
+        _preferences = _preferences with { Accent = hex };
+        _preferences.Save();
+        SetLayout(_gaming);
         RaiseChanged();
     }
 
@@ -130,7 +161,7 @@ internal sealed class PhonePanelHub : IDisposable
     {
         _preferences = _preferences with { AllowMedia = allowMedia, AllowPower = allowPower };
         _preferences.Save();
-        SetLayout(BuildLayout(_gaming));
+        SetLayout(_gaming);
         RaiseChanged();
     }
 
@@ -255,7 +286,7 @@ internal sealed class PhonePanelHub : IDisposable
 
     // ---- What each screen needs ---------------------------------------------------------------
 
-    private System.Text.Json.Nodes.JsonObject? _layout;
+    private System.Text.Json.Nodes.JsonObject? _layout, _compactLayout;
     private readonly Dictionary<string, HashSet<string>> _needs = [];
     private TelemetrySnapshot? _lastSnapshot;
     private DateTimeOffset _lastPublish;
@@ -263,14 +294,18 @@ internal sealed class PhonePanelHub : IDisposable
     private static System.Text.Json.Nodes.JsonObject? ParseLayout(string line) =>
         System.Text.Json.Nodes.JsonNode.Parse(line) as System.Text.Json.Nodes.JsonObject;
 
-    private void SetLayout(string line)
+    /// <summary>Builds the full layout and, when the compact panel is on, the compact one, and sends each phone the one it can draw.</summary>
+    private void SetLayout(bool gaming)
     {
+        var line = BuildLayout(gaming);
+        var compactLine = _preferences.Compact ? BuildLayout(gaming, true) : null;
         lock (_needs)
         {
             _layout = ParseLayout(line);
+            _compactLayout = compactLine is null ? null : ParseLayout(compactLine);
             _needs.Clear();
         }
-        _server.SetLayout(line);
+        _server.SetLayouts(line, compactLine);
     }
 
     /// <summary>The ids a screen needs, or null (everything) before a layout exists.</summary>
@@ -279,7 +314,13 @@ internal sealed class PhonePanelHub : IDisposable
         lock (_needs)
         {
             if (_layout is null) return null;
-            if (!_needs.TryGetValue(view, out var needed)) _needs[view] = needed = PanelFeed.NeededIds(_layout, view);
+            if (!_needs.TryGetValue(view, out var needed))
+            {
+                // Phones on an older app keep the full layout, so while compact is on both layouts' readings are sent.
+                needed = PanelFeed.NeededIds(_layout, view);
+                if (_compactLayout is not null) needed.UnionWith(PanelFeed.NeededIds(_compactLayout, view));
+                _needs[view] = needed;
+            }
             return needed;
         }
     }
@@ -313,7 +354,7 @@ internal sealed class PhonePanelHub : IDisposable
         _features = _features.With(key, enabled);
         _preferences = _preferences with { DisabledFeatures = [.. _features.Disabled] };
         _preferences.Save();
-        SetLayout(BuildLayout(_gaming));
+        SetLayout(_gaming);
         RaiseChanged();
     }
 
@@ -475,7 +516,7 @@ internal sealed class PhonePanelHub : IDisposable
     private void SetGaming(bool gaming)
     {
         _gaming = gaming;
-        SetLayout(BuildLayout(gaming));
+        SetLayout(gaming);
         _server.PublishGame(gaming
             ? PanelFeed.Game(_gameName, _apps.Icon(_gamePath, 96, _gameWindow))
             : PanelFeed.Game(null, null));
@@ -968,7 +1009,15 @@ internal sealed record PhonePreferences
     public bool AllowMedia { get; init; } = true;
     /// <summary>Show the compact CPU, RAM and GPU panel instead of the full dashboard.</summary>
     public bool Compact { get; init; }
-    /// <summary>Accent colour of the compact panel (#RRGGBB); null is the neutral grey.</summary>
+    /// <summary>Which compact design to show: <c>rings</c>, <c>rows</c> or <c>bold</c>.</summary>
+    public string CompactDesign { get; init; } = PanelFeed.DesignRings;
+    /// <summary>Use the light theme on the phones.</summary>
+    public bool Light { get; init; }
+    /// <summary>Style the layouts with the single accent colour; off keeps each section's own colours.</summary>
+    public bool AccentOn { get; init; } = true;
+    /// <summary>Accent colour for the whole panel (#RRGGBB); null keeps each layout's own colours.</summary>
+    public string? Accent { get; init; }
+    /// <summary>Only read from older files: the accent used to be a compact-only setting.</summary>
     public string? CompactAccent { get; init; }
     /// <summary>Phones may lock, restart and shut down this PC. Off until the user turns it on.</summary>
     public bool AllowPower { get; init; }
@@ -995,7 +1044,10 @@ internal sealed record PhonePreferences
                     IdleMinutes = saved.IdleMinutes is >= 1 and <= 240 ? saved.IdleMinutes : 5,
                     AllowMedia = saved.AllowMedia,
                     Compact = saved.Compact,
-                    CompactAccent = PanelFeed.CompactAccents.Any(accent => accent.Hex == saved.CompactAccent) ? saved.CompactAccent : null,
+                    Light = saved.Light,
+                    AccentOn = saved.AccentOn,
+                    CompactDesign = PanelFeed.Designs.Contains(saved.CompactDesign) ? saved.CompactDesign : PanelFeed.DesignRings,
+                    Accent = PanelFeed.Accents.Any(accent => accent.Hex is not null && accent.Hex == (saved.Accent ?? saved.CompactAccent)) ? saved.Accent ?? saved.CompactAccent : null,
                     AllowPower = saved.AllowPower,
                     Shortcuts = saved.Shortcuts?.Where(item => !string.IsNullOrWhiteSpace(item.Label) && !string.IsNullOrWhiteSpace(item.File)).Take(12).ToList(),
                 };

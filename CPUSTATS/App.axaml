@@ -19,6 +19,7 @@
           <SolidColorBrush x:Key="GaugeGpu">#ACCAFF</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeTrack">#34434A</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeNotice">#F2CB8D</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeOnAccent">#06141C</SolidColorBrush>
         </ResourceDictionary>
         <ResourceDictionary x:Key="Light">
           <SolidColorBrush x:Key="GaugeWindow">#E9EFEE</SolidColorBrush>
@@ -35,6 +36,7 @@
           <SolidColorBrush x:Key="GaugeGpu">#2B5AA4</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeTrack">#DCE7E5</SolidColorBrush>
           <SolidColorBrush x:Key="GaugeNotice">#7C4A0D</SolidColorBrush>
+          <SolidColorBrush x:Key="GaugeOnAccent">#FFFFFF</SolidColorBrush>
         </ResourceDictionary>
       </ResourceDictionary.ThemeDictionaries>
     </ResourceDictionary>

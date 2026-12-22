@@ -117,4 +117,13 @@ $icon = Join-Path $brand 'cpustats.ico'
 $setupSources = 'Setup.cs', 'SetupWindow.cs', 'SetupLog.cs', 'SetupTheme.cs', 'WindowsInstaller.cs' | ForEach-Object { Join-Path $PSScriptRoot $_ }
 & $csc /nologo /target:winexe /platform:x64 /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.ServiceProcess.dll "/win32manifest:$manifest" "/win32icon:$icon" "/resource:$msi,CPUSTATS.msi" "/resource:$noticeText,InstallNotice.txt" "/out:$setup" $setupSources $versionSource
 if ($LASTEXITCODE -ne 0) { throw 'Could not compile CPUSTATS Setup.' }
-Get-Item -LiteralPath $setup
+# Keep the two installers and drop the publish folder and setup assets: about 300 MB of copies the next build recreates.
+$msiOut = Join-Path $outputDir "CPUSTATS-v$Version-windows-x64.msi"
+Copy-Item -LiteralPath $msi -Destination $msiOut -Force
+# A virus scan can still hold a file for a moment, so retry and never fail the build over leftover copies.
+foreach ($attempt in 1..5) {
+    Remove-Item -LiteralPath $publish, $assets -Recurse -Force -ErrorAction SilentlyContinue
+    if (-not ((Test-Path -LiteralPath $publish) -or (Test-Path -LiteralPath $assets))) { break }
+    Start-Sleep -Seconds 2
+}
+Get-Item -LiteralPath $setup, $msiOut

@@ -14,6 +14,7 @@ internal sealed class PanelServer : IDisposable
     public const int DefaultPort = 47280;
     private const int QueueLength = 64;
     private const int LogHistory = 30;
+    private static readonly TimeSpan HelloWait = TimeSpan.FromSeconds(2);
 
     private readonly object _gate = new();
     private readonly Dictionary<int, Client> _clients = [];
@@ -21,6 +22,7 @@ internal sealed class PanelServer : IDisposable
     private readonly string _hello;
     private TcpListener? _listener;
     private string _layout;
+    private string? _compactLayout;
     private string? _lastApps;
     private string? _lastAppsDetail;
     private readonly Queue<string> _logs = new();
@@ -84,10 +86,32 @@ internal sealed class PanelServer : IDisposable
         }
     }
 
-    public void SetLayout(string layout)
+    public void SetLayout(string layout) => SetLayouts(layout, null);
+
+    /// <summary>
+    /// Sets the full layout and, when the compact panel is on, the compact one. A panel gets the compact layout only
+    /// if its app says it can draw it; older apps keep the full layout.
+    /// </summary>
+    public void SetLayouts(string layout, string? compact)
     {
-        lock (_gate) _layout = layout;
-        Broadcast(layout);
+        lock (_gate)
+        {
+            _layout = layout;
+            _compactLayout = compact;
+            foreach (var client in _clients.Values)
+            {
+                if (client.LayoutSent) client.Enqueue(LayoutFor(client));
+                else if (compact is null) SendLayout(client);
+            }
+        }
+    }
+
+    private string LayoutFor(Client client) => _compactLayout is not null && client.Info.SupportsCompact ? _compactLayout : _layout;
+
+    private void SendLayout(Client client)
+    {
+        client.LayoutSent = true;
+        client.Enqueue(LayoutFor(client));
     }
 
     /// <summary>Sends every panel the same values line.</summary>
@@ -206,7 +230,9 @@ internal sealed class PanelServer : IDisposable
         {
             client = new Client(Interlocked.Increment(ref _nextId));
             client.Enqueue(_hello);
-            client.Enqueue(_layout);
+            // With the compact panel on, wait for the phone's hello to learn its app version (or a short while, for a
+            // phone that never says), so an old app is never shown a layout it can't draw.
+            if (_compactLayout is null) SendLayout(client);
             foreach (var log in _logs) client.Enqueue(log);
             if (_lastValues.TryGetValue("home", out var values) || _lastValues.TryGetValue("*", out values)) client.Enqueue(values);
             SendAppRanking(client);
@@ -214,6 +240,10 @@ internal sealed class PanelServer : IDisposable
             _clients.Add(client.Id, client);
         }
         ClientsChanged?.Invoke(this, EventArgs.Empty);
+        _ = Task.Delay(HelloWait, cancellation).ContinueWith(_ =>
+        {
+            lock (_gate) if (!client.LayoutSent) SendLayout(client);
+        }, TaskScheduler.Default);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
         try
@@ -267,6 +297,7 @@ internal sealed class PanelServer : IDisposable
                 }
                 var before = client.Info;
                 client.Info = before.Apply(line);
+                if (client.Info.App != before.App) lock (_gate) if (!client.LayoutSent) SendLayout(client);
                 if (client.Info != before) ClientsChanged?.Invoke(this, EventArgs.Empty);
                 if (client.Info.View != before.View) OnViewChanged(client);
             }
@@ -302,6 +333,7 @@ internal sealed class PanelServer : IDisposable
             new BoundedChannelOptions(QueueLength) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
 
         public int Id { get; } = id;
+        public bool LayoutSent { get; set; }
         public volatile PanelClientInfo Info = new() { Id = id };
         public ChannelReader<string> Lines => _lines.Reader;
         public void Enqueue(string line) => _lines.Writer.TryWrite(line);

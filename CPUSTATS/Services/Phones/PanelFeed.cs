@@ -32,7 +32,7 @@ internal sealed class PanelFeatures
 }
 
 /// <summary>What the control screen offers, besides brightness: set from the user's policy.</summary>
-internal sealed record PanelOptions(bool Power = false, bool Media = false, IReadOnlyList<string>? ShortcutLabels = null, bool Compact = false, string? CompactAccent = null)
+internal sealed record PanelOptions(bool Power = false, bool Media = false, IReadOnlyList<string>? ShortcutLabels = null, bool Compact = false, string? Accent = null, string Design = "rings", bool Light = false, bool Accented = true)
 {
     public IReadOnlyList<string> Shortcuts => ShortcutLabels ?? [];
 }
@@ -56,16 +56,36 @@ internal static class PanelFeed
     private static readonly JsonSerializerOptions Options = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
 
     /// <summary>The compact panel's default accent, a neutral light grey.</summary>
-    public const string CompactDefaultAccent = "#C8C8C8";
+    /// <summary>The first Rigbeat app version that can draw the compact layouts and their designs.</summary>
+    public static readonly Version CompactMinApp = new(1, 5, 14);
 
-    /// <summary>Accent choices for the compact panel: neutral greys first, then a few colours.</summary>
-    public static readonly IReadOnlyList<(string Name, string Hex)> CompactAccents =
+    public const string DesignRings = "rings", DesignRows = "rows", DesignBold = "bold";
+    public static readonly string[] Designs = [DesignRings, DesignRows, DesignBold];
+
+    /// <summary>The rings design's default accent, a neutral light grey.</summary>
+    public const string RingsDefaultAccent = "#C8C8C8";
+
+    /// <summary>
+    /// Accent colours the user can pick for the whole panel, the full dashboard and every compact design. Grey, like the Adobe
+    /// apps, is the default.
+    /// </summary>
+    public static readonly IReadOnlyList<(string Name, string Hex)> Accents =
     [
-        ("Grey", CompactDefaultAccent), ("White", "#F2F2F2"), ("Orange", "#FF7A1A"), ("Amber", "#FFB547"), ("Green", "#5CF06C"),
-        ("Cyan", "#4DD6FF"), ("Blue", "#4D8DFF"), ("Violet", "#C79BFF"), ("Pink", "#FF6FB5"), ("Red", "#FF5C5C"),
+        ("Grey", RingsDefaultAccent), ("White", "#F2F2F2"), ("Orange", "#FF7A1A"), ("Amber", "#FFB547"),
+        ("Green", "#5CF06C"), ("Cyan", "#4DD6FF"), ("Blue", "#4D8DFF"), ("Violet", "#C79BFF"), ("Pink", "#FF6FB5"), ("Red", "#FF5C5C"),
     ];
 
+    /// <summary>The accent as #RRGGBB, or null when it is not a plain hex colour.</summary>
+    public static string? ValidAccent(string? accent) =>
+        accent is { Length: 7 } && accent[0] == '#' && accent.Skip(1).All(Uri.IsHexDigit) ? accent : null;
+
     private const string Green = "#5CF06C", Cyan = "#4DD6FF", Violet = "#C79BFF", Amber = "#FFB547";
+
+    // The colours each section keeps when the accent is off. None is amber, orange or red, so the warning and
+    // critical colours always stand out: blue for the processor, green for graphics, violet for memory, teal for
+    // storage, sky for the network, slate for uptime and soft indigo for frame rate.
+    private const string CpuColor = "#4D8DFF", GpuColor = "#3DDC84", RamColor = "#A78BFA", DiskColor = "#2DD4BF",
+        NetColor = "#67E8F9", UptimeColor = "#94A3B8", FpsColor = "#C7D2FE";
 
     /// <summary>Every numeric id in <c>values</c>. Missing readings are sent as null so the phone shows a dash.</summary>
     public static readonly string[] NumericIds =
@@ -197,7 +217,7 @@ internal static class PanelFeed
         var cores = Math.Clamp(Environment.ProcessorCount, 1, 64);
         var top = new List<JsonObject>();
         if (features.Enabled(PanelFeatures.Cpu))
-            top.Add(Card("cpu.load", "CPU", "cpu", "cpu.name", Green,
+            top.Add(Card("cpu.load", "CPU", "cpu", "cpu.name", CpuColor,
                 [Stat("TEMP", "cpu.temp", "°C", "temp", warn: 80, critical: 90),
                  Stat("CLOCK", "cpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2),
                  Stat("POWER", "cpu.power", "W", "bolt")],
@@ -206,12 +226,12 @@ internal static class PanelFeed
                 [Bars("CORES", "cpu.core.", cores, "cpu.coreclock."), Apps("TOP APPS"),
                  Info("PROCESSOR", Text("MODEL", "cpu.name"), Text("CORES", "cpu.cores.text"), Text("SYSTEM", "os.name"))]));
         if (features.Enabled(PanelFeatures.Gpu))
-            top.Add(Card("gpu.load", "GPU", "gpu", "gpu.name", Cyan,
+            top.Add(Card("gpu.load", "GPU", "gpu", "gpu.name", GpuColor,
                 [Stat("TEMP", "gpu.temp", "°C", "temp", warn: 80, critical: 90),
                  Stat("POWER", "gpu.power", "W", "bolt", decimals: 1),
-                 Stat("VRAM", "gpu.vram.used", "GB", "ram", of: "gpu.vram.total", decimals: 1)],
+                 Stat("", "gpu.vram.used", "GB", null, of: "gpu.vram.total", decimals: 1)],
                 [Stat("CLOCK", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2),
-                 Stat("VRAM TOTAL", "gpu.vram.total", "GB", "ram", decimals: 1),
+                 Stat("TOTAL", "gpu.vram.total", "GB", "ram", decimals: 1),
                  Stat("SHARED", "gpu.mem.shared", "GB", "ram", decimals: 1),
                  Stat("DEDICATED", "gpu.mem.dedicated", "GB", "ram", decimals: 2)],
                 [Meters("ENGINES",
@@ -227,7 +247,7 @@ internal static class PanelFeed
         if (features.Enabled(PanelFeatures.Memory))
             middle.Add(new JsonObject
             {
-                ["kind"] = "meter", ["id"] = "ram.load", ["label"] = "RAM", ["icon"] = "ram", ["unit"] = "%", ["accent"] = Green,
+                ["kind"] = "meter", ["id"] = "ram.load", ["label"] = "RAM", ["icon"] = "ram", ["unit"] = "%", ["accent"] = RamColor,
                 ["span"] = 1.0, ["warn"] = 85, ["critical"] = 95,
                 ["detail"] = Stat("", "ram.used", "GB", null, of: "ram.total", decimals: 1),
                 ["more"] = new JsonArray(
@@ -243,7 +263,7 @@ internal static class PanelFeed
             });
         if (features.Enabled(PanelFeatures.Disk))
         {
-            var disk = Io("DISK", "disk", Violet, 1.45,
+            var disk = Io("DISK", "disk", DiskColor, 1.45,
                 [Stat("READ", "disk.read", "", "down", format: "bytes-rate"),
                  Stat("WRITE", "disk.write", "", "up", format: "bytes-rate")],
                 [], drives.Count == 0 ? [] : [Meters("DRIVES", drives.Select((name, index) =>
@@ -252,7 +272,7 @@ internal static class PanelFeed
             middle.Add(disk);
         }
         if (features.Enabled(PanelFeatures.Network))
-            middle.Add(Io("NETWORK", "net", Cyan, 1.45,
+            middle.Add(Io("NETWORK", "net", NetColor, 1.45,
                 [Stat("RX", "net.rx", "", "down", format: "bits-rate"),
                  Stat("TX", "net.tx", "", "up", format: "bits-rate")],
                 [Stat("DOWNLOADED", "net.rx.total", "", "down", format: "bytes"),
@@ -262,7 +282,7 @@ internal static class PanelFeed
             middle.Add(new JsonObject
             {
                 ["kind"] = "text", ["id"] = "sys.uptime", ["label"] = "UPTIME", ["icon"] = "clock", ["format"] = "duration",
-                ["accent"] = Green, ["span"] = 0.95,
+                ["accent"] = UptimeColor, ["span"] = 0.95,
                 ["more"] = new JsonArray(Stat("BOOTED", "sys.boot", "", "clock", format: "datetime")),
                 ["parts"] = new JsonArray(Info("SYSTEM", Text("OS", "os.name"), Text("USER", "host.user"), Text("PROCESSOR", "cpu.name"))),
             });
@@ -273,18 +293,32 @@ internal static class PanelFeed
                 new JsonObject
                 {
                     ["kind"] = "card", ["id"] = "fps", ["label"] = "FPS", ["icon"] = "gpu", ["caption"] = "game.name", ["unit"] = "",
-                    ["subLabel"] = "FRAMES / SEC", ["accent"] = Amber, ["chart"] = true, ["max"] = 165, ["span"] = 1.8,
+                    ["subLabel"] = "FRAMES / SEC", ["accent"] = FpsColor, ["chart"] = true, ["max"] = 165, ["span"] = 1.8,
                     ["stats"] = new JsonArray(
                         Stat("FRAME TIME", "frametime", "ms", "pulse", decimals: 1),
                         Stat("1% LOW", "fps.low", "fps", "down"),
                         Stat("AVERAGE", "fps.avg", "fps", "clock")),
                     ["parts"] = new JsonArray(Info("GAME", Text("NAME", "game.name"), Text("GPU", "gpu.name"))),
                 },
-                Io("FRAME PACING", "pulse", Amber, 1.2,
+                Io("FRAME PACING", "pulse", FpsColor, 1.2,
                     [Stat("FRAME", "frametime", "ms", "pulse", decimals: 1), Stat("1% LOW", "fps.low", "fps", "down")], [],
                     [Info("GAME", Text("NAME", "game.name"), Text("GPU", "gpu.name"))])));
         if (top.Count > 0) rows.Add(Row(2.5, top.ToArray()));
         if (middle.Count > 0) rows.Add(Row(1.2, middle.ToArray()));
+        // With the accent on, one colour styles every tile; with it off each section keeps its own colours.
+        if (options.Accented)
+        {
+            var accent = AccentFor(options.Accent, options.Light);
+            foreach (var row in rows.OfType<JsonObject>())
+                foreach (var tile in row["tiles"]!.AsArray().OfType<JsonObject>()) tile["accent"] = accent;
+        }
+        else if (options.Light)
+        {
+            // Pale section colours would fade on a light page, so they are darkened until they read.
+            foreach (var row in rows.OfType<JsonObject>())
+                foreach (var tile in row["tiles"]!.AsArray().OfType<JsonObject>())
+                    if (tile["accent"]?.GetValue<string>() is { } own && ValidAccent(own) is { } valid) tile["accent"] = Readable(valid, true);
+        }
         var layout = LayoutEnvelope(title, features, options, rows);
         // While a game is on, the whole bottom strip (log and app icons) gives its space to the FPS section.
         if (!gaming && features.Enabled(PanelFeatures.Log)) layout["log"] = new JsonObject { ["lines"] = 4 };
@@ -308,61 +342,123 @@ internal static class PanelFeed
             ["title"] = title,
             ["orientation"] = "landscape",
             ["header"] = new JsonObject { ["icon"] = "terminal", ["clock"] = true, ["status"] = true },
-            ["theme"] = options.Compact ? CompactTheme(options.CompactAccent) : new JsonObject
-            {
-                ["background"] = "#05070A", ["surface"] = "#0B0F14", ["border"] = "#242B34", ["text"] = "#F2F5F8",
-                ["muted"] = "#8A96A3", ["accent"] = Green, ["accent2"] = Cyan, ["warn"] = Amber, ["critical"] = "#FF5C5C",
-            },
+            ["theme"] = options.Compact ? CompactTheme(options.Design, options.Accented ? options.Accent : null, options.Light) : FullTheme(options.Accented ? options.Accent : null, options.Light, options.Accented),
             ["rows"] = rows,
         };
-        if (options.Compact) layout["compact"] = true;
+        if (options.Compact)
+        {
+            layout["compact"] = true;
+            layout["design"] = Designs.Contains(options.Design) ? options.Design : DesignRings;
+        }
         return layout;
     }
 
+    /// <summary>The user's accent, or the neutral grey of the theme: light grey on dark pages, dark grey on light ones.</summary>
+    public static string AccentFor(string? accent, bool light) =>
+        ValidAccent(accent) is { } picked && !picked.Equals(RingsDefaultAccent, StringComparison.OrdinalIgnoreCase) ? Readable(picked, light) : light ? LightDefaultAccent : RingsDefaultAccent;
+
     /// <summary>
-    /// The compact panel: CPU, RAM and GPU as large rings with two readings under each, and while a game runs an FPS
-    /// banner between them. The phone draws it from <c>compact</c> tiles and has no detail screens in this mode.
+    /// Keeps a chosen colour visible on the page: white on the light theme or near-black on the dark theme would
+    /// vanish, so the colour is blended toward black (light) or white (dark) until it has a contrast of 2.5:1.
+    /// </summary>
+    private static string Readable(string hex, bool light)
+    {
+        var channels = new[] { 1, 3, 5 }.Select(index => Convert.ToInt32(hex.Substring(index, 2), 16)).ToArray();
+        double Luminance(double[] c)
+        {
+            static double Linear(double v) { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.Pow((v + 0.055) / 1.055, 2.4); }
+            return 0.2126 * Linear(c[0]) + 0.7152 * Linear(c[1]) + 0.0722 * Linear(c[2]);
+        }
+        // The lightest light page and the darkest-but-not-black dark page the themes use.
+        var page = light ? 0.85 : 0.025;
+        double Contrast(double[] c) { var l = Luminance(c); return (Math.Max(l, page) + 0.05) / (Math.Min(l, page) + 0.05); }
+        var current = channels.Select(c => (double)c).ToArray();
+        var target = light ? 0.0 : 255.0;
+        for (var step = 0; step < 20 && Contrast(current) < 2.5; step++)
+            current = current.Select(c => c + (target - c) * 0.12).ToArray();
+        return "#" + string.Concat(current.Select(c => ((int)Math.Round(c)).ToString("X2")));
+    }
+
+    public const string LightDefaultAccent = "#3A3A3A";
+
+    private static JsonObject Theme(string background, string surface, string border, string text, string muted, string accent, bool light, string? accent2 = null) => new()
+    {
+        ["background"] = background, ["surface"] = surface, ["border"] = border, ["text"] = text, ["muted"] = muted,
+        ["accent"] = accent, ["accent2"] = accent2 ?? accent, ["warn"] = light ? "#E07B00" : Amber, ["critical"] = light ? "#D6293E" : "#FF5C5C",
+    };
+
+    private static JsonObject FullTheme(string? accent, bool light, bool accented)
+    {
+        var color = AccentFor(accent, light);
+        var second = color;
+        return light
+            ? Theme("#F4F6F8", "#FFFFFF", "#D5DAE0", "#11151A", "#5B6672", color, true, second)
+            : Theme("#05070A", "#0B0F14", "#242B34", "#F2F5F8", "#8A96A3", color, false, second);
+    }
+
+    /// <summary>
+    /// The compact panel: CPU, RAM and GPU in one of three designs (<c>rings</c>, <c>rows</c> or <c>bold</c>), with an
+    /// FPS banner while a game runs. The phone draws it from <c>compact</c> tiles and has no detail screens in this mode.
     /// </summary>
     private static string CompactLayout(string title, PanelFeatures features, bool gaming, PanelOptions options)
     {
+        var design = Designs.Contains(options.Design) ? options.Design : DesignRings;
+        // With the accent off, CPU, RAM and GPU each keep their own colour (green, violet, pink).
+        string? Own(string colour) => options.Accented ? null : Readable(colour, options.Light);
+        var cpu = features.Enabled(PanelFeatures.Cpu)
+            ? CompactTile("cpu.load", "CPU", "cpu", Own(CpuColor),
+                [Stat("", "cpu.temp", "°C", "temp", warn: 80, critical: 90)],
+                [Stat("Clock", "cpu.clock", "GHz", "pulse", scale: 0.001, decimals: 1), Stat("Power", "cpu.power", "W", "bolt")]) : null;
+        var ram = features.Enabled(PanelFeatures.Memory)
+            ? CompactTile("ram.load", "RAM", "ram", Own(RamColor),
+                [Stat("", "ram.used", "GB", null, of: "ram.total", decimals: 1)],
+                [Stat("Avail.", "ram.free", "GB", "ram", decimals: 1), Stat("Cache", "ram.cache", "GB", "layers", decimals: 1)]) : null;
+        var gpu = features.Enabled(PanelFeatures.Gpu)
+            ? CompactTile("gpu.load", "GPU", "gpu", Own(GpuColor),
+                [Stat("", "gpu.temp", "°C", "temp", warn: 80, critical: 90), Stat("", "gpu.vram.used", "GB", null, of: "gpu.vram.total", decimals: 1)],
+                [Stat("Clock", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2), Stat("Power", "gpu.power", "W", "bolt")]) : null;
+
         var tiles = new List<JsonObject>();
         if (gaming)
             tiles.Add(new JsonObject { ["kind"] = "fps", ["id"] = "fps", ["label"] = "FPS", ["caption"] = "game.name", ["max"] = 165 });
-        if (features.Enabled(PanelFeatures.Cpu))
-            tiles.Add(CompactTile("cpu.load", "CPU", "cpu",
-                [Stat("", "cpu.temp", "°C", "temp", warn: 80, critical: 90)],
-                [Stat("Clock", "cpu.clock", "GHz", "pulse", scale: 0.001, decimals: 1), Stat("Power", "cpu.power", "W", "bolt")]));
-        if (features.Enabled(PanelFeatures.Memory))
-            tiles.Add(CompactTile("ram.load", "RAM", "ram",
-                [Stat("", "ram.used", "GB", null, of: "ram.total", decimals: 1)],
-                [Stat("Avail.", "ram.free", "GB", "ram", decimals: 1), Stat("Cache", "ram.cache", "GB", "layers", decimals: 1)]));
-        if (features.Enabled(PanelFeatures.Gpu))
-            tiles.Add(CompactTile("gpu.load", "GPU", "gpu",
-                [Stat("", "gpu.temp", "°C", "temp", warn: 80, critical: 90), Stat("VRAM", "gpu.vram.used", "GB", null, of: "gpu.vram.total", decimals: 1)],
-                [Stat("Clock", "gpu.clock", "GHz", "pulse", scale: 0.001, decimals: 2), Stat("Power", "gpu.power", "W", "bolt")]));
+        // Rings read left to right as CPU, RAM, GPU; the other designs stack CPU, GPU, RAM.
+        foreach (var tile in design == DesignRings ? new[] { cpu, ram, gpu } : [cpu, gpu, ram])
+            if (tile is not null) tiles.Add(tile);
         var rows = new JsonArray();
         if (tiles.Count > 0) rows.Add(Row(1, tiles.ToArray()));
         return Line(LayoutEnvelope(title, features, options, rows));
     }
 
-    /// <summary>Neutral dark greys like the Adobe apps, with the user's accent (grey by default) for the gauges.</summary>
-    private static JsonObject CompactTheme(string? accent)
+    /// <summary>
+    /// The colours of each compact design in the dark or light theme: neutral greys for rings, pure black or white for
+    /// rows, and near-black or warm cream for bold. The user's accent, when set, replaces the neutral grey.
+    /// </summary>
+    private static JsonObject CompactTheme(string design, string? accent, bool light)
     {
-        var color = accent is { Length: 7 } && accent[0] == '#' && accent.Skip(1).All(Uri.IsHexDigit) ? accent : CompactDefaultAccent;
-        return new JsonObject
+        var color = AccentFor(accent, light);
+        return (design, light) switch
         {
-            ["background"] = "#1E1E1E", ["surface"] = "#2B2B2B", ["border"] = "#3C3C3C", ["text"] = "#EBEBEB",
-            ["muted"] = "#8E8E8E", ["accent"] = color, ["accent2"] = color, ["warn"] = Amber, ["critical"] = "#FF5C5C",
+            (DesignRows, false) => Theme("#000000", "#101010", "#2A2A2A", "#FFFFFF", "#9A9A9A", color, false),
+            (DesignRows, true) => Theme("#FFFFFF", "#F2F2F2", "#DADADA", "#0A0A0A", "#666666", color, true),
+            (DesignBold, false) => Theme("#111111", "#1E1E1E", "#333333", "#F6F2EA", "#A29D92", color, false),
+            (DesignBold, true) => Theme("#F6F2EA", "#EAE4D8", "#CFC8BA", "#0A0A0A", "#5E5A52", color, true),
+            (_, false) => Theme("#1E1E1E", "#2B2B2B", "#3C3C3C", "#EBEBEB", "#8E8E8E", color, false),
+            _ => Theme("#F2F2F2", "#E2E2E2", "#CFCFCF", "#1A1A1A", "#6B6B6B", color, true),
         };
     }
 
-    private static JsonObject CompactTile(string id, string label, string icon, JsonObject[] lines, JsonObject[] pills) => new()
+    private static JsonObject CompactTile(string id, string label, string icon, string? accent, JsonObject[] lines, JsonObject[] pills)
     {
-        ["kind"] = "compact", ["id"] = id, ["label"] = label, ["icon"] = icon, ["unit"] = "%",
-        ["warn"] = 85, ["critical"] = 95,
-        ["rows"] = new JsonArray(lines.Select(line => (JsonNode)line).ToArray()),
-        ["stats"] = new JsonArray(pills.Select(pill => (JsonNode)pill).ToArray()),
-    };
+        var tile = new JsonObject
+        {
+            ["kind"] = "compact", ["id"] = id, ["label"] = label, ["icon"] = icon, ["unit"] = "%", ["chart"] = true,
+            ["warn"] = 85, ["critical"] = 95,
+            ["rows"] = new JsonArray(lines.Select(line => (JsonNode)line).ToArray()),
+            ["stats"] = new JsonArray(pills.Select(pill => (JsonNode)pill).ToArray()),
+        };
+        if (accent is not null) tile["accent"] = accent;
+        return tile;
+    }
 
     public static string Values(TelemetrySnapshot snapshot, DateTimeOffset now, IReadOnlyDictionary<string, double>? system = null,
         IReadOnlyDictionary<string, string>? text = null, IReadOnlySet<string>? only = null, PhysicalDiskSample? disks = null)
@@ -546,11 +642,16 @@ internal sealed record PanelClientInfo
     public string Serial { get; init; } = "";
     public string Model { get; init; } = "";
     public string Manufacturer { get; init; } = "";
+    /// <summary>The panel app's version name from its hello, such as "1.5.12"; empty before the hello arrives.</summary>
+    public string App { get; init; } = "";
     public string Kiosk { get; init; } = "none";
     public int? Battery { get; init; }
     public bool Charging { get; init; }
     public double? BatteryTemperature { get; init; }
     public DateTimeOffset ConnectedAt { get; init; } = DateTimeOffset.Now;
+
+    /// <summary>True when the panel app is new enough to draw the compact layout; older apps are given the full one.</summary>
+    public bool SupportsCompact => Version.TryParse(App.Split('-', '+')[0], out var version) && version >= PanelFeed.CompactMinApp;
 
     /// <summary>What the panel is showing: <c>home</c> or <c>detail:KEY</c>. The host only sends what that screen needs.</summary>
     public string View { get; init; } = "home";
@@ -573,6 +674,7 @@ internal sealed record PanelClientInfo
                     Serial = Text("serial") ?? Serial,
                     Model = Text("model") ?? Model,
                     Manufacturer = Text("manufacturer") ?? Manufacturer,
+                    App = Text("app") ?? App,
                     Kiosk = Text("kiosk") ?? Kiosk,
                 },
                 "view" => this with { View = Text("screen") == "detail" && Text("tile") is { Length: > 0 } tile ? "detail:" + tile : "home" },

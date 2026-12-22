@@ -24,9 +24,11 @@
       <ProgressText Action="InstallSensorDriver" Message="Preparing the hardware sensor driver" />
     </UI>
     <!-- CPUSTATS starts the adb server from its own folder, and that background process keeps adb.exe open. -->
-    <CustomAction Id="StopAdbServer" Directory="PlatformTools" ExeCommand="&quot;[PlatformTools]adb.exe&quot; kill-server"
-                  Execute="immediate" Return="ignore" />
+    <!-- adb.exe is a console program, so Windows Installer would open a command window for it. Quiet exec hides it. -->
+    <CustomAction Id="StopAdbServerCommand" Property="WixQuietExecCmdLine" Value="&quot;[PlatformTools]adb.exe&quot; kill-server" />
+    <CustomAction Id="StopAdbServer" DllEntry="WixQuietExec" BinaryRef="Wix4UtilCA_X64" Execute="immediate" Return="ignore" />
     <InstallExecuteSequence>
+      <Custom Action="StopAdbServerCommand" Before="StopAdbServer" Condition="Installed OR WIX_UPGRADE_DETECTED" />
       <Custom Action="StopAdbServer" Before="RemoveExistingProducts" Condition="Installed OR WIX_UPGRADE_DETECTED" />
       <Custom Action="InstallSensorDriver" After="InstallFiles" Condition='NOT (REMOVE="ALL")' />
     </InstallExecuteSequence>

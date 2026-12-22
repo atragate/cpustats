@@ -189,6 +189,110 @@
     <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
   </Style>
+  <Style Selector="Border.card">
+    <Setter Property="Background" Value="{DynamicResource GaugePanel}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeLine}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="14"/>
+    <Setter Property="Padding" Value="20,16"/>
+  </Style>
+  <Style Selector="Border.hairline">
+    <Setter Property="Height" Value="1"/>
+    <Setter Property="Background" Value="{DynamicResource GaugeLine}"/>
+    <Setter Property="Opacity" Value="0.6"/>
+  </Style>
+  <Style Selector="Border.tabs">
+    <Setter Property="Background" Value="{DynamicResource GaugeControl}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeLine}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="12"/>
+    <Setter Property="Padding" Value="4"/>
+  </Style>
+  <Style Selector="Button.tab">
+    <Setter Property="Padding" Value="18,0"/>
+    <Setter Property="MinWidth" Value="92"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style Selector="Button.primary">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavAccent}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource GaugeOnAccent}"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+  </Style>
+  <Style Selector="Button.primary /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavAccent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource GaugeOnAccent}"/>
+  </Style>
+  <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavAccent}"/>
+    <Setter Property="Foreground" Value="{DynamicResource GaugeOnAccent}"/>
+    <Setter Property="Opacity" Value="0.88"/>
+  </Style>
+  <Style Selector="Button.primary:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Opacity" Value="0.45"/>
+  </Style>
+  <Style Selector="Button.layout-option">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+    <Setter Property="VerticalContentAlignment" Value="Top"/>
+    <Setter Property="Padding" Value="14"/>
+    <Setter Property="CornerRadius" Value="14"/>
+    <Setter Property="BorderThickness" Value="2"/>
+    <Setter Property="Background" Value="{DynamicResource GaugePanel}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeLine}"/>
+    <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style Selector="Button.layout-option /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugePanel}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeLine}"/>
+  </Style>
+  <Style Selector="Button.layout-option:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugeHover}"/>
+  </Style>
+  <Style Selector="Button.layout-option.selected /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource GaugeNavSelected}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource GaugeNavAccent}"/>
+  </Style>
+  <Style Selector="Border.preview">
+    <Setter Property="Background" Value="#101214"/>
+    <Setter Property="CornerRadius" Value="8"/>
+    <Setter Property="Height" Value="104"/>
+    <Setter Property="Padding" Value="10"/>
+  </Style>
+  <Style Selector="Border.tilebox">
+    <Setter Property="Background" Value="#1B1F23"/>
+    <Setter Property="BorderBrush" Value="#2B3137"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="5"/>
+    <Setter Property="Padding" Value="7,2"/>
+  </Style>
+  <Style Selector="TextBlock.mini-label">
+    <Setter Property="FontSize" Value="8"/>
+    <Setter Property="FontWeight" Value="SemiBold"/>
+    <Setter Property="Foreground" Value="#8A96A3"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style Selector="TextBlock.mini-value">
+    <Setter Property="FontSize" Value="12"/>
+    <Setter Property="FontWeight" Value="Bold"/>
+    <Setter Property="Foreground" Value="#F2F5F8"/>
+    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+  </Style>
+  <Style Selector="TextBlock.mini-big">
+    <Setter Property="FontSize" Value="17"/>
+    <Setter Property="FontWeight" Value="ExtraBold"/>
+    <Setter Property="Foreground" Value="#F2F5F8"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+  </Style>
+  <Style Selector="Ellipse.ring">
+    <Setter Property="Stroke" Value="{DynamicResource GaugeNavAccent}"/>
+    <Setter Property="StrokeThickness" Value="5"/>
+    <Setter Property="StrokeDashArray" Value="0.5,0.6"/>
+    <Setter Property="HorizontalAlignment" Value="Center"/>
+    <Setter Property="Width" Value="76"/>
+    <Setter Property="Height" Value="76"/>
+  </Style>
   <Style Selector="Border.help-card">
     <Setter Property="Background" Value="{DynamicResource GaugePanel}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource GaugeLine}"/>

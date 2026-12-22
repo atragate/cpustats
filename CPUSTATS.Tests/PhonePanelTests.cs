@@ -114,14 +114,88 @@ public sealed class PhonePanelTests
     [Fact]
     public void CompactLayoutUsesTheChosenAccentAndShowsFpsInGames()
     {
-        var layout = JsonNode.Parse(PanelFeed.Layout("PC", gaming: true, options: new PanelOptions(Compact: true, CompactAccent: "#FF7A1A")))!.AsObject();
+        var layout = JsonNode.Parse(PanelFeed.Layout("PC", gaming: true, options: new PanelOptions(Compact: true, Accent: "#FF7A1A")))!.AsObject();
         Assert.Equal("#FF7A1A", layout["theme"]!["accent"]!.GetValue<string>());
         var tiles = layout["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!["kind"]!.GetValue<string>());
         Assert.Contains("fps", tiles);
         // Anything that is not a plain #RRGGBB falls back to grey.
-        var bad = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, CompactAccent: "red")))!;
+        var bad = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, Accent: "red")))!;
         Assert.Equal("#C8C8C8", bad["theme"]!["accent"]!.GetValue<string>());
         Assert.Null(JsonNode.Parse(PanelFeed.Layout("PC"))!["compact"]);
+    }
+
+    [Theory]
+    [InlineData("rings", "cpu.load,ram.load,gpu.load", "#1E1E1E")]
+    [InlineData("rows", "cpu.load,gpu.load,ram.load", "#000000")]
+    [InlineData("bold", "cpu.load,gpu.load,ram.load", "#111111")]
+    [InlineData("nonsense", "cpu.load,ram.load,gpu.load", "#1E1E1E")]
+    public void EachCompactDesignHasItsOwnOrderAndColours(string design, string order, string background)
+    {
+        var layout = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, Design: design)))!.AsObject();
+        var tiles = layout["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!["id"]!.GetValue<string>());
+        Assert.Equal(order.Split(','), tiles);
+        Assert.Equal(background, layout["theme"]!["background"]!.GetValue<string>());
+        Assert.Equal(design is "rows" or "bold" ? design : "rings", layout["design"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false, "#05070A", "#C8C8C8")]
+    [InlineData(true, "#F4F6F8", "#3A3A3A")]
+    public void OneThemeSwitchRestylesTheFullDashboard(bool light, string background, string accent)
+    {
+        var theme = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Light: light)))!["theme"]!;
+        Assert.Equal(background, theme["background"]!.GetValue<string>());
+        Assert.Equal(accent, theme["accent"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("rings", true, "#F2F2F2")]
+    [InlineData("rows", true, "#FFFFFF")]
+    [InlineData("bold", true, "#F6F2EA")]
+    [InlineData("rows", false, "#000000")]
+    public void EveryCompactDesignHasADarkAndALightTheme(string design, bool light, string background)
+    {
+        var layout = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, Design: design, Light: light)))!;
+        Assert.Equal(background, layout["theme"]!["background"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("#F2F2F2", true)]
+    [InlineData("#101010", false)]
+    public void AnAccentThatWouldVanishOnThePageIsAdjustedToStayVisible(string accent, bool light)
+    {
+        var shown = PanelFeed.AccentFor(accent, light);
+        Assert.NotEqual(accent, shown);
+        var theme = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Accent: accent, Light: light)))!["theme"]!;
+        Assert.Equal(shown, theme["accent"]!.GetValue<string>());
+        // A colour that already reads well is left alone.
+        Assert.Equal("#FF7A1A", PanelFeed.AccentFor("#FF7A1A", false));
+    }
+
+    [Fact]
+    public void WithTheAccentOffEverySectionKeepsItsOwnColours()
+    {
+        var compact = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, Design: "bold", Accent: "#FF7A1A", Accented: false)))!;
+        var colours = compact["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!["accent"]!.GetValue<string>()).ToList();
+        Assert.Equal(3, colours.Distinct().Count());
+        Assert.DoesNotContain("#FF7A1A", colours);
+
+        var on = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Compact: true, Accent: "#FF7A1A")))!;
+        Assert.All(on["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()), tile => Assert.Null(tile!["accent"]));
+
+        // The full dashboard keeps the colours each of its cards has when the accent is off.
+        var full = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Accent: "#FF7A1A", Accented: false)))!;
+        Assert.True(full["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()).Select(tile => tile!["accent"]?.GetValue<string>()).Distinct().Count() > 1);
+    }
+
+    [Fact]
+    public void TheAccentAlsoColoursTheFullDashboard()
+    {
+        var plain = JsonNode.Parse(PanelFeed.Layout("PC"))!.AsObject();
+        var tinted = JsonNode.Parse(PanelFeed.Layout("PC", options: new PanelOptions(Accent: "#FF7A1A")))!.AsObject();
+        Assert.Equal("#FF7A1A", tinted["theme"]!["accent"]!.GetValue<string>());
+        Assert.Equal("#C8C8C8", plain["theme"]!["accent"]!.GetValue<string>());
+        Assert.All(tinted["rows"]!.AsArray().SelectMany(row => row!["tiles"]!.AsArray()), tile => Assert.Equal("#FF7A1A", tile!["accent"]!.GetValue<string>()));
     }
 
     [Fact]
@@ -182,6 +256,37 @@ public sealed class PhonePanelTests
         Assert.Equal("log", log["type"]!.GetValue<string>());
         Assert.Equal("hot", log["msg"]!.GetValue<string>());
         Assert.Equal(1000, log["t"]!.GetValue<long>());
+    }
+
+    [Theory]
+    [InlineData("1.5.14", true)]
+    [InlineData("1.6.0", true)]
+    [InlineData("1.5.13", false)]
+    [InlineData("", false)]
+    [InlineData("junk", false)]
+    public void OnlyNewerAppsSupportTheCompactLayout(string app, bool expected) =>
+        Assert.Equal(expected, new PanelClientInfo { Id = 1, App = app }.SupportsCompact);
+
+    [Theory]
+    [InlineData("1.5.14", "compact")]
+    [InlineData("1.5.13", "full")]
+    public async Task CompactLayoutGoesOnlyToPhonesThatCanDrawIt(string app, string expected)
+    {
+        var full = PanelFeed.Layout("RIG");
+        var compact = PanelFeed.Layout("RIG", options: new PanelOptions(Compact: true));
+        using var server = new PanelServer(PanelFeed.Hello("RIG", "test"), full, port: 0);
+        server.SetLayouts(full, compact);
+        Assert.True(server.Start());
+
+        using var phone = new TcpClient();
+        await phone.ConnectAsync("127.0.0.1", server.Port);
+        var reader = new StreamReader(phone.GetStream(), Encoding.UTF8);
+        var writer = new StreamWriter(phone.GetStream(), new UTF8Encoding(false)) { AutoFlush = true };
+        Assert.Contains("\"hello\"", await ReadLine(reader));
+        await writer.WriteLineAsync($$"""{"type":"hello","protocol":1,"serial":"abc","model":"x","manufacturer":"y","sdk":34,"app":"{{app}}","width":1,"height":1,"kiosk":"none"}""");
+        var layout = JsonNode.Parse(await ReadLine(reader))!;
+        Assert.Equal("layout", layout["type"]!.GetValue<string>());
+        Assert.Equal(expected == "compact", layout["compact"]?.GetValue<bool>() == true);
     }
 
     [Fact]
