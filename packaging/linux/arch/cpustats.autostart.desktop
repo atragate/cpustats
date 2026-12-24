@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=CPUSTATS
+Comment=Drive the darkFlash L280 case display and phone panels
+Exec=/usr/bin/cpustats --tray
+Icon=cpustats
+Terminal=false
+Categories=System;Monitor;
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=5

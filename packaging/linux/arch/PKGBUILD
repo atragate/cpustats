@@ -1,0 +1,26 @@
+# Repackages the official CPUSTATS release .deb for Arch (pacman-tracked) and
+# adds a login autostart entry. Bump pkgver and the sha256 from the release's SHA256SUMS.txt.
+pkgname=cpustats-bin
+_name=cpustats
+pkgver=1.2.46
+pkgrel=1
+pkgdesc="CPU and GPU monitor for the darkFlash L280 case display, with Android phone panels"
+arch=('x86_64')
+url="https://github.com/atragate/cpustats"
+license=('MIT')
+depends=('gcc-libs' 'zlib' 'openssl' 'icu' 'fontconfig' 'libx11' 'libice' 'libsm'
+         'libxrandr' 'libxi' 'libxcursor' 'libxinerama' 'systemd-libs')
+optdepends=('pciutils: GPU model detection'
+            'gnome-shell-extension-appindicator: tray icon on GNOME')
+provides=('cpustats')
+conflicts=('cpustats')
+options=(!strip !debug)   # self-contained .NET bundle: stripping corrupts it
+source=("https://github.com/atragate/cpustats/releases/download/v${pkgver}/${_name}_${pkgver}_amd64.deb"
+        "cpustats.autostart.desktop")
+sha256sums=('ef1a1eafd47e08e3e8491705b8ddac2d4165eb875cc37e62b4ba29b7bd1df9da'
+            'SKIP')   # local file, written by hand
+
+package() {
+    bsdtar -xf data.tar.xz -C "$pkgdir"
+    install -Dm644 cpustats.autostart.desktop "$pkgdir/etc/xdg/autostart/cpustats.desktop"
+}

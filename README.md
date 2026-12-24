@@ -56,6 +56,17 @@ sudo apt install ./cpustats_VERSION_amd64.deb
 
 Reconnect the L280 display after installation. The package installs a udev rule for the active desktop session. Run CPUSTATS as your regular user. Install your distribution's `adb` package to connect phones. Linux packages include the Rigbeat APK only when it was supplied during packaging.
 
+### Arch Linux
+
+There is no Arch package on Releases, so build one from the release `.deb`. The recipe in [`packaging/linux/arch`](packaging/linux/arch) downloads it, checks its checksum, and adds a login autostart entry:
+
+```sh
+cd packaging/linux/arch
+makepkg -si
+```
+
+CPUSTATS then starts hidden at every login (`cpustats --tray`) and keeps driving the case display. Run `cpustats` again to open its window. GNOME has no tray by default; install `gnome-shell-extension-appindicator` for a tray icon. For a newer release, change `pkgver` and the checksum in the `PKGBUILD` (from the release's `SHA256SUMS.txt`) and run `makepkg -si` again. Remove it with `sudo pacman -Rns cpustats-bin`.
+
 ## Use Rigbeat on a phone
 
 1. On the phone, enable **Developer options → USB debugging**.
